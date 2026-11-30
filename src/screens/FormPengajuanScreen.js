@@ -1,0 +1,153 @@
+import React, { useState } from 'react';
+import { View, Text, Platform, Alert, Image, Modal, Pressable } from 'react-native';
+import DateTimePicker, { DateTimePickerAndroid } from '@react-native-community/datetimepicker';
+import * as ImagePicker from 'expo-image-picker';
+import { Screen, Header, Field, Btn, Card, Tap, Lbl, Pr, Mut, ListItem } from '../ui';
+import { C, F, R } from '../theme';
+import { useApp, tanpaKunci } from '../store';
+import { tgl, ymd, hhmm, hariKerja } from '../util';
+
+const box = { flexDirection: 'row', alignItems: 'center', gap: 10, minHeight: 46, paddingHorizontal: 14, borderRadius: R.md, borderWidth: 1, borderColor: C.line, backgroundColor: C.white };
+
+function PickerField({ label, icon, text, onPress, ios }) {
+  return (
+    <View style={{ flex: 1 }}>
+      <Lbl>{label}</Lbl>
+      {Platform.OS === 'ios' ? (
+        <View style={[box, { paddingVertical: 4 }]}>{ios}</View>
+      ) : (
+        <Tap onPress={onPress} style={box}>
+          <Text style={{ fontFamily: F.sansM, fontSize: 14.5, color: C.ink }}>{text}</Text>
+        </Tap>
+      )}
+    </View>
+  );
+}
+const DateField = ({ label, value, onChange, min }) => (
+  <PickerField label={label} icon="calendar" text={tgl(value)}
+    onPress={() => DateTimePickerAndroid.open({ value, mode: 'date', minimumDate: min, onChange: (e, d) => e.type === 'set' && d && onChange(d) })}
+    ios={<DateTimePicker value={value} mode="date" display="compact" minimumDate={min} onChange={(e, d) => d && onChange(d)} />} />
+);
+function TimeField({ label, value, onChange }) {
+  const asDate = () => { const d = new Date(); const [h, m] = value.split(':').map(Number); d.setHours(h, m, 0, 0); return d; };
+  return (
+    <PickerField label={label} icon="clock" text={value}
+      onPress={() => DateTimePickerAndroid.open({ value: asDate(), mode: 'time', is24Hour: true, onChange: (e, d) => e.type === 'set' && d && onChange(hhmm(d)) })}
+      ios={<DateTimePicker value={asDate()} mode="time" display="compact" is24Hour onChange={(e, d) => d && onChange(hhmm(d))} />} />
+  );
+}
+
+const DATA = [['alamat', 'Alamat'], ['hp', 'Nomor telepon'], ['email', 'Email'], ['rek', 'Rekening'], ['kd', 'Kontak darurat']];
+
+// Pilihan (select) sederhana: kotak yang membuka lembar daftar
+function Pilih({ label, value, onChange, options }) {
+  const [open, setOpen] = useState(false);
+  return (
+    <View>
+      <Lbl>{label}</Lbl>
+      <Tap onPress={() => setOpen(true)} style={[box, { justifyContent: 'space-between' }]}>
+        <Text style={{ fontFamily: F.sansM, fontSize: 14.5, color: C.ink }}>{options.find((o) => o[0] === value)?.[1]}</Text>
+      </Tap>
+      <Modal visible={open} transparent animationType="fade" onRequestClose={() => setOpen(false)}>
+        <View style={{ flex: 1, backgroundColor: 'rgba(0,0,0,.45)', justifyContent: 'flex-end' }}>
+          <Pressable style={{ flex: 1 }} onPress={() => setOpen(false)} />
+          <View style={{ backgroundColor: C.paper, borderTopLeftRadius: 20, borderTopRightRadius: 20, paddingHorizontal: 20, paddingTop: 8, paddingBottom: 24 }}>
+            <View style={{ width: 40, height: 4, borderRadius: 2, backgroundColor: C.line, alignSelf: 'center', marginTop: 4, marginBottom: 12 }} />
+            <View style={{ paddingHorizontal: 16 }}>
+              {options.map((o, i) => <ListItem key={o[0]} last={i === options.length - 1} title={o[1]} right={null} onPress={() => { onChange(o[0]); setOpen(false); }} />)}
+            </View>
+          </View>
+        </View>
+      </Modal>
+    </View>
+  );
+}
+
+// Form dinamis: kolom yang tampil ditentukan oleh `fields` pada master.jenisPengajuan
+export default function FormPengajuanScreen({ route, navigation }) {
+  const { master, data, user, submit } = useApp();
+  const j = master.jenisPengajuan.find((x) => x.id === route.params.jenis) || master.jenisPengajuan[0];
+  const [f, setF] = useState({ mulai: new Date(), selesai: new Date(), tanggal: new Date(), jamMulai: '08:00', jamSelesai: '12:00', alasan: '', dataJenis: 'alamat', dataBaru: '', lampiran: null });
+  const [busy, setBusy] = useState(false);
+  const set = (k, v) => setF((x) => ({ ...x, [k]: v }));
+  const has = (k) => j.fields.includes(k);
+  const hari = has('rentang') ? hariKerja(f.mulai, f.selesai, master.hariLibur) : 1;
+
+  async function pilihLampiran() {
+    const r = await tanpaKunci(() => ImagePicker.launchImageLibraryAsync({ quality: 0.6 }));
+    if (!r.canceled) set('lampiran', r.assets[0].uri);
+  }
+  async function kirim() {
+    const err = (m) => Alert.alert('Lengkapi data', m);
+    if (!f.alasan.trim()) return err('Alasan wajib diisi.');
+    if (has('dataPribadi') && !f.dataBaru.trim()) return err('Data baru wajib diisi.');
+    if (has('rentang') && f.selesai < f.mulai) return err('Tanggal selesai tidak boleh sebelum tanggal mulai.');
+    if (has('rentang') && hari < 1) return err('Rentang tanggal tidak mengandung hari kerja.');
+    if (j.kuota && hari > data.kuota.sisa) return err(`Sisa kuota cuti ${data.kuota.sisa} hari, pengajuan ${hari} hari.`);
+    if (j.lampiranWajib && !f.lampiran) return err('Lampiran wajib untuk jenis ini.');
+    const d = { alasan: f.alasan.trim() };
+    if (has('rentang')) Object.assign(d, { mulai: ymd(f.mulai), selesai: ymd(f.selesai), hari });
+    if (has('tanggal')) d.tanggal = ymd(f.tanggal);
+    if (has('jam')) Object.assign(d, { jamMulai: f.jamMulai, jamSelesai: f.jamSelesai });
+    if (has('dataPribadi')) Object.assign(d, { dataJenis: DATA.find((x) => x[0] === f.dataJenis)[1], dataBaru: f.dataBaru.trim() });
+    if (f.lampiran) d.lampiran = f.lampiran;
+    setBusy(true);
+    try {
+      await submit({ jenisId: j.id, jenisNama: j.nama, hrOnly: !!j.hrOnly, data: d });
+      Alert.alert('Terkirim', `Pengajuan terkirim, menunggu ${j.hrOnly ? 'HR' : master.approvalLevels[0]}.`);
+      navigation.navigate('Tabs', { screen: 'Riwayat', params: { seg: 'req' } });
+    } finally { setBusy(false); }
+  }
+
+  const alur = (j.hrOnly ? ['HRD'] : master.approvalLevels).map((l) => ({
+    l: l === 'HRD' ? 'HR' : l,
+    nama: l === 'Atasan 1' ? user.atasan1 || '—' : l === 'Atasan 2' ? user.atasan2 || '—' : 'Tim HR',
+  }));
+
+  return (
+    <Screen>
+      <Header title={j.nama} onBack={() => navigation.goBack()} />
+
+      <Card style={{ gap: 14 }}>
+        {has('rentang') && (
+          <View style={{ flexDirection: 'row', gap: 12 }}>
+            <DateField label="Mulai" value={f.mulai} onChange={(d) => { set('mulai', d); if (f.selesai < d) set('selesai', d); }} min={new Date()} />
+            <DateField label="Selesai" value={f.selesai} onChange={(d) => set('selesai', d)} min={f.mulai} />
+          </View>
+        )}
+        {has('tanggal') && <View style={{ flexDirection: 'row' }}><DateField label="Tanggal" value={f.tanggal} onChange={(d) => set('tanggal', d)} /></View>}
+        {has('jam') && (
+          <View style={{ flexDirection: 'row', gap: 12 }}>
+            <TimeField label="Jam mulai" value={f.jamMulai} onChange={(v) => set('jamMulai', v)} />
+            <TimeField label="Jam selesai" value={f.jamSelesai} onChange={(v) => set('jamSelesai', v)} />
+          </View>
+        )}
+        {has('dataPribadi') && (
+          <>
+            <Pilih label="Data yang diubah" value={f.dataJenis} onChange={(v) => set('dataJenis', v)} options={DATA} />
+            <Field label="Data baru" value={f.dataBaru} onChangeText={(v) => set('dataBaru', v)} />
+          </>
+        )}
+        <Field label="Alasan" value={f.alasan} onChangeText={(v) => set('alasan', v)} multiline placeholder="Tulis alasan singkat" />
+        {j.lampiranWajib && (
+          <View>
+            <Lbl>Lampiran (wajib)</Lbl>
+            <Tap onPress={pilihLampiran} style={[box, { justifyContent: 'space-between' }]}>
+              {f.lampiran ? <Image source={{ uri: f.lampiran }} style={{ width: 28, height: 28, borderRadius: R.sm }} /> : null}
+              <Text style={{ flex: 1, fontFamily: F.sansM, fontSize: 14.5, color: f.lampiran ? C.ink : C.mut }}>{f.lampiran ? 'Berkas terlampir' : 'Pilih berkas'}</Text>
+              {f.lampiran ? <Tap onPress={() => set('lampiran', null)}><Text style={{ fontFamily: F.sansS, fontSize: 13, color: C.bad }}>Hapus</Text></Tap> : null}
+            </Tap>
+          </View>
+        )}
+      </Card>
+
+      <Card>
+        <Text style={{ fontFamily: F.sansB, fontSize: 14, color: C.ink, marginBottom: 6 }}>Alur persetujuan</Text>
+        {alur.map((a) => <Pr key={a.l} l={a.l} v={a.nama} />)}
+        {j.hrOnly ? <Mut style={{ marginTop: 6, color: C.ok }}>Pengajuan ini tidak perlu persetujuan atasan, cukup HR.</Mut> : null}
+      </Card>
+
+      <Btn title={busy ? 'Mengirim…' : 'Kirim pengajuan'} onPress={kirim} disabled={busy} />
+    </Screen>
+  );
+}
