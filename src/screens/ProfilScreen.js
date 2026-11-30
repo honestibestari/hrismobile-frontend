@@ -102,6 +102,7 @@ export default function ProfilScreen({ navigation }) {
         <H2>Akun & pengaturan</H2>
         <Card style={{ paddingVertical: 2 }}>
           <ListItem icon="lock" title="Ubah PIN" sub="Ganti PIN 4 digit" onPress={() => navigation.navigate('UbahPin')} />
+          <ListItem icon="key" title="Ubah password" sub="Ganti password akun" onPress={() => navigation.navigate('GantiPassword')} />
           <ListItem icon="bell" title="Notifikasi" sub={notif ? 'Aktif' : 'Nonaktif'} right={<Sw value={notif} onValueChange={(v) => updateProfile({ notifOn: v })} />} />
           <ListItem last icon="help-circle" title="Bantuan & kebijakan" sub="Hubungi HR" onPress={() => navigation.navigate('Info', { type: 'hubungi' })} />
         </Card>

@@ -87,7 +87,8 @@ function Form({ navigation }) {
       <SectionHead title="Akun" />
       <Card style={{ paddingVertical: 2 }}>
         <ListItem icon="user" title={user.nama} sub={user.jabatan} right={null} />
-        <ListItem last icon="lock" title="Ubah PIN" sub="Ganti PIN 4 digit" onPress={() => navigation.navigate('UbahPin')} />
+        <ListItem icon="lock" title="Ubah PIN" sub="Ganti PIN 4 digit" onPress={() => navigation.navigate('UbahPin')} />
+        <ListItem last icon="key" title="Ubah password" sub="Ganti password akun" onPress={() => navigation.navigate('GantiPassword')} />
       </Card>
       <Btn variant="danger" title="Keluar"
         onPress={() => Alert.alert('Keluar', 'Anda harus login ulang dan membuat PIN baru.', [{ text: 'Batal', style: 'cancel' }, { text: 'Keluar', style: 'destructive', onPress: logout }])} />

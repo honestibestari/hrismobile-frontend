@@ -60,6 +60,13 @@ export function AppProvider({ children }) {
     saveMaster: run((p) => api.saveMaster(p)),
     addEmployee: run((e) => api.addEmployee(e)),
     updateEmployee: run((id, p) => api.updateEmployee(id, p)),
+    setAktif: run((id, aktif) => api.setAktif(id, aktif)),
+    kirimUlangPassword: run((id) => api.kirimUlangPassword(id)),
+    forgotPassword: (email) => api.forgotPassword(email),
+    changePassword: async (lama, baru) => {
+      const u = await api.changePassword(ref.current.user.id, lama, baru);
+      patch({ user: { ...ref.current.user, ...u } }); // mustChangePassword jadi false -> navigasi lanjut ke buat PIN
+    },
   };
   return <Ctx.Provider value={v}>{children}</Ctx.Provider>;
 }

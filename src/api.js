@@ -107,6 +107,14 @@ async function get() {
 const save = () => AsyncStorage.setItem(KEY, JSON.stringify(db));
 const wait = (ms = 120) => new Promise((r) => setTimeout(r, ms));
 
+// --- Akun & password (MOCK). Di backend: password awal dibuat SERVER, di-hash argon2id, dikirim ke email.
+// Kolom berawalan _ hanya ada di mock dan tidak pernah dikirim ke layar.
+const publik = ({ _pw, _pwHist, ...u }) => u;
+const buatPassword = () => {
+  const h = 'abcdefghjkmnpqrstuvwxyzABCDEFGHJKMNPQRSTUVWXYZ23456789';
+  return Array.from({ length: 10 }, () => h[Math.floor(Math.random() * h.length)]).join('');
+};
+
 export const shiftOf = (master, date) => {
   if (master.hariLibur.includes(ymd(date))) return null;
   const id = master.jadwalMingguan[date.getDay()];
@@ -117,9 +125,24 @@ export const api = {
   async login(email, password) {
     const d = await get(); await wait();
     const u = d.employees.find((e) => e.email.toLowerCase() === email.trim().toLowerCase());
-    if (!u || !password) throw new Error('Email atau kata sandi salah.'); // demo: sandi apa pun diterima
-    return u;
+    // Pesan sama untuk email tidak terdaftar dan sandi salah (sesuai PDF).
+    // Demo: akun lama menerima sandi apa pun; akun buatan HR wajib memakai password awal.
+    if (!u || !password || (u._pw && u._pw !== password)) throw new Error('Email atau kata sandi salah.');
+    if (u.aktif === false) throw new Error('Akun dinonaktifkan. Hubungi HR.'); // ACCOUNT_INACTIVE
+    return publik(u);
   },
+  async changePassword(userId, current, next) {
+    const d = await get(); await wait();
+    const u = d.employees.find((x) => x.id === userId);
+    if (!u) throw new Error('Akun tidak ditemukan.');
+    if (!current || (u._pw && u._pw !== current)) throw new Error('Password saat ini salah.'); // WRONG_PASSWORD
+    if (next.length < 8) throw new Error('Password baru minimal 8 karakter.'); // WEAK_PASSWORD
+    const riwayat = [...(u._pwHist || []), u._pw].filter(Boolean).slice(-3);
+    if (next === current || riwayat.includes(next)) throw new Error('Password baru tidak boleh sama dengan 3 password terakhir.');
+    u._pwHist = riwayat; u._pw = next; u.mustChangePassword = false;
+    await save(); return publik(u);
+  },
+  async forgotPassword() { await wait(); }, // PDF: selalu 202 agar email tidak bisa ditebak
   async master() { return (await get()).master; },
   async saveMaster(patch) { const d = await get(); Object.assign(d.master, patch); await save(); },
   async myData(userId) {
@@ -169,8 +192,29 @@ export const api = {
   async readNotif(id) { const d = await get(); const n = d.notifs.find((x) => x.id === id); if (n) n.read = true; await save(); },
   async readAllNotif(user) { const d = await get(); const k = user.role === 'hr' ? 'hr' : user.id; d.notifs.forEach((n) => { if (n.untuk === k) n.read = true; }); await save(); },
   async cancelRequest(id) { const d = await get(); const r = d.requests.find((x) => x.id === id); if (r) r.status = 'cancelled'; await save(); },
-  async addEmployee(e) { const d = await get(); d.employees.push({ id: 'E' + Date.now(), role: 'employee', aktif: true, ...e }); await save(); },
-    async updateEmployee(id, patch) {
+  async addEmployee(e) {
+    const d = await get(); await wait();
+    if (d.employees.some((x) => x.email.toLowerCase() === e.email.toLowerCase())) throw new Error('Email sudah terdaftar.'); // EMAIL_TAKEN
+    const pw = buatPassword(); // HR tidak melihat password ini; di backend dikirim ke email karyawan
+    d.employees.push({ id: 'E' + Date.now(), role: 'employee', aktif: true, mustChangePassword: true, _pw: pw, _pwHist: [], ...e });
+    await save();
+    if (__DEV__) console.log(`[MOCK] Password awal ${e.email}: ${pw}`);
+  },
+  async setAktif(id, aktif) {
+    const d = await get(); await wait();
+    const e = d.employees.find((x) => x.id === id); if (!e) return;
+    e.aktif = aktif;
+    if (!aktif) d.requests.forEach((r) => { if (r.userId === id && r.status === 'pending') r.status = 'cancelled'; }); // pengajuan pending dibatalkan otomatis
+    await save();
+  },
+  async kirimUlangPassword(id) {
+    const d = await get(); await wait();
+    const e = d.employees.find((x) => x.id === id); if (!e) return;
+    const pw = buatPassword(); e._pw = pw; e.mustChangePassword = true;
+    await save();
+    if (__DEV__) console.log(`[MOCK] Password awal baru ${e.email}: ${pw}`);
+  },
+  async updateEmployee(id, patch) {
     const d = await get(); const e = d.employees.find((x) => x.id === id); if (!e) return;
     const lama = e.nama; Object.assign(e, patch);
     if (patch.nama && patch.nama !== lama) d.requests.forEach((r) => { if (r.userId === id) r.nama = patch.nama; });
@@ -181,7 +225,7 @@ export const api = {
     const hadirHariIni = d.attendance.filter((a) => a.date === t);
     const pegawai = d.employees.filter((e) => e.role === 'employee');
     return {
-      employees: d.employees, attendance: d.attendance,
+      employees: d.employees.map(publik), attendance: d.attendance,
       requests: [...d.requests].sort((a, b) => b.createdAt.localeCompare(a.createdAt)),
       summary: {
         hadir: hadirHariIni.length, terlambat: hadirHariIni.filter((a) => a.status === 'TERLAMBAT').length,

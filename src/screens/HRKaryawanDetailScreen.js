@@ -1,15 +1,19 @@
 import React, { useState } from 'react';
-import { View, Text } from 'react-native';
-import { Screen, Header, Card, Avatar, Btn, Pr, Field, Bar, Empty, SectionHead, Mut, useToast, initial } from '../ui';
+import { View, Text, Alert } from 'react-native';
+import { Screen, Header, Card, Avatar, Btn, Pr, Field, Bar, Empty, SectionHead, Mut, Badge, useToast, initial } from '../ui';
 import { C, F } from '../theme';
 import { useApp } from '../store';
 import { sisaHari } from '../util';
 import { tglValid, fdmy, cutiDipakai } from '../hrData';
+import Pilih from '../pilih';
 
 const s = (v) => (v == null ? '' : String(v));
 
+// Yang boleh diubah HR mengikuti PATCH /hr/employees/{id} di PDF:
+// jabatan, departemen, email, shift default, atasan, tanggal kontrak, kuota.
+// Nama dan data pribadi tidak bisa diubah HR (data pribadi lewat pengajuan karyawan).
 export default function HRKaryawanDetailScreen({ navigation, route }) {
-  const { hr, master, updateEmployee } = useApp();
+  const { hr, master, updateEmployee, setAktif, kirimUlangPassword } = useApp();
   const toast = useToast();
   const [edit, setEdit] = useState(false);
   const [f, setF] = useState({});
@@ -29,36 +33,62 @@ export default function HRKaryawanDetailScreen({ navigation, route }) {
   const total = e.kuotaCuti != null ? e.kuotaCuti : maks;
   const sisa = total - cutiDipakai(hr, e.id);
   const sk = sisaHari(e.kontrakSampai);
+  const aktif = e.aktif !== false;
   const set = (k) => (v) => setF((x) => ({ ...x, [k]: v }));
   const t = (k) => s(f[k]).trim();
 
+  const shifts = master.shifts;
+  const shiftNama = (id) => { const x = shifts.find((y) => y.id === id); return x ? `${x.nama} · ${x.mulai}–${x.selesai}` : '-'; };
+  const kandidat = hr.employees.filter((x) => x.role === 'employee' && x.aktif !== false && x.id !== e.id);
+  const opsiAtasan = [['', 'Tidak ada'], ...kandidat.map((x) => [x.id, `${x.nama} · ${x.jabatan || '-'}`])];
+
   const mulaiEdit = () => {
     setF({
-      nama: e.nama, jabatan: s(e.jabatan), departemen: s(e.departemen), kontrakSampai: s(e.kontrakSampai), kuotaCuti: String(total),
-      alamat: s(e.alamat), telepon: s(e.telepon), email: s(e.email), rekening: s(e.rekening || (e.gaji && e.gaji.bank)), kontakDarurat: s(e.kontakDarurat),
+      jabatan: s(e.jabatan), departemen: s(e.departemen), email: s(e.email),
+      shift: e.shift || (shifts[0] ? shifts[0].id : ''), atasan1: s(e.atasan1Id), atasan2: s(e.atasan2Id),
+      kontrakSampai: s(e.kontrakSampai), kuotaCuti: String(total),
     });
     setEdit(true);
   };
 
   async function simpan() {
-    const kosong = [['nama', 'Nama'], ['jabatan', 'Jabatan'], ['departemen', 'Departemen'], ['email', 'Email'], ['telepon', 'Nomor telepon'], ['kontrakSampai', 'Tanggal kontrak']].find(([k]) => !t(k));
+    const kosong = [['jabatan', 'Jabatan'], ['departemen', 'Departemen'], ['email', 'Email'], ['kontrakSampai', 'Tanggal kontrak']].find(([k]) => !t(k));
     if (kosong) return toast(`${kosong[1]} tidak boleh kosong`);
     if (!/^\S+@\S+\.\S+$/.test(t('email'))) return toast('Format email tidak valid');
     if (!tglValid(t('kontrakSampai'))) return toast('Tanggal kontrak harus berformat TTTT-BB-HH');
     const kq = Number(t('kuotaCuti'));
     if (t('kuotaCuti') === '' || !Number.isInteger(kq) || kq < 0 || kq > maks) return toast(`Kuota cuti harus 0–${maks} hari`);
-    const lain = hr.employees.filter((x) => x.id !== e.id);
-    if (lain.some((x) => x.nama.toLowerCase() === t('nama').toLowerCase())) return toast('Nama sudah dipakai');
-    if (lain.some((x) => x.email.toLowerCase() === t('email').toLowerCase())) return toast('Email sudah terdaftar');
+    if (f.atasan1 && f.atasan1 === f.atasan2) return toast('Atasan 1 dan Atasan 2 tidak boleh sama');
+    if (hr.employees.some((x) => x.id !== e.id && x.email.toLowerCase() === t('email').toLowerCase())) return toast('Email sudah terdaftar');
+    const a1 = kandidat.find((x) => x.id === f.atasan1);
+    const a2 = kandidat.find((x) => x.id === f.atasan2);
     setBusy(true);
     try {
       await updateEmployee(e.id, {
-        nama: t('nama'), jabatan: t('jabatan'), departemen: t('departemen'), kontrakSampai: t('kontrakSampai'), kuotaCuti: kq,
-        alamat: t('alamat'), telepon: t('telepon'), email: t('email'), rekening: t('rekening'), kontakDarurat: t('kontakDarurat'),
+        jabatan: t('jabatan'), departemen: t('departemen'), email: t('email'), shift: f.shift,
+        atasan1Id: f.atasan1 || null, atasan2Id: f.atasan2 || null, atasan1: a1 ? a1.nama : null, atasan2: a2 ? a2.nama : null,
+        kontrakSampai: t('kontrakSampai'), kuotaCuti: kq,
       });
       setEdit(false); setBusy(false);
       toast('Data karyawan diperbarui');
     } catch (err) { setBusy(false); toast('Gagal menyimpan data'); }
+  }
+
+  function ubahStatus() {
+    const judul = aktif ? `Nonaktifkan ${e.nama}?` : `Aktifkan kembali ${e.nama}?`;
+    const isi = aktif ? 'Semua sesi login dicabut dan pengajuan yang masih pending dibatalkan otomatis.' : 'Karyawan bisa login lagi dengan password terakhirnya.';
+    Alert.alert(judul, isi, [
+      { text: 'Batal', style: 'cancel' },
+      { text: aktif ? 'Nonaktifkan' : 'Aktifkan', style: aktif ? 'destructive' : 'default',
+        onPress: async () => { try { await setAktif(e.id, !aktif); toast(aktif ? 'Akun dinonaktifkan' : 'Akun diaktifkan'); } catch (err) { toast('Gagal mengubah status'); } } },
+    ]);
+  }
+
+  function kirimUlang() {
+    Alert.alert('Kirim ulang password awal?', `Password awal baru dikirim ke ${e.email}. Password awal yang lama tidak berlaku lagi.`, [
+      { text: 'Batal', style: 'cancel' },
+      { text: 'Kirim', onPress: async () => { try { await kirimUlangPassword(e.id); toast('Password awal baru dikirim ke email'); } catch (err) { toast('Gagal mengirim'); } } },
+    ]);
   }
 
   const pribadi = [
@@ -83,23 +113,24 @@ export default function HRKaryawanDetailScreen({ navigation, route }) {
         <>
           <SectionHead title="Informasi pekerjaan" />
           <Card style={{ gap: 14 }}>
-            <Field label="Nama lengkap" value={f.nama} onChangeText={set('nama')} />
+            <Field label="Nama lengkap" value={e.nama} editable={false} />
             <Field label="Jabatan" value={f.jabatan} onChangeText={set('jabatan')} />
             <Field label="Departemen" value={f.departemen} onChangeText={set('departemen')} />
+            <Field label="Email" value={f.email} onChangeText={set('email')} autoCapitalize="none" keyboardType="email-address" />
+          </Card>
+          <SectionHead title="Jadwal & atasan" />
+          <Card style={{ gap: 14 }}>
+            <Pilih label="Shift default" value={f.shift} onChange={set('shift')} options={shifts.map((x) => [x.id, `${x.nama} · ${x.mulai}–${x.selesai}`])} />
+            <Pilih label="Atasan 1" value={f.atasan1} onChange={set('atasan1')} options={opsiAtasan} />
+            <Pilih label="Atasan 2" value={f.atasan2} onChange={set('atasan2')} options={opsiAtasan} />
+            <Mut>Perubahan atasan tidak mengubah pengajuan yang sedang berjalan.</Mut>
           </Card>
           <SectionHead title="Kontrak & cuti" />
           <Card style={{ gap: 14 }}>
             <Field label="Kontrak berakhir (TTTT-BB-HH)" value={f.kontrakSampai} onChangeText={set('kontrakSampai')} keyboardType="numbers-and-punctuation" />
             <Field label={`Jatah cuti tahunan (0–${maks} hari)`} value={f.kuotaCuti} onChangeText={set('kuotaCuti')} keyboardType="number-pad" />
           </Card>
-          <SectionHead title="Data pribadi" />
-          <Card style={{ gap: 14 }}>
-            <Field label="Alamat" value={f.alamat} onChangeText={set('alamat')} />
-            <Field label="Nomor telepon" value={f.telepon} onChangeText={set('telepon')} keyboardType="phone-pad" />
-            <Field label="Email" value={f.email} onChangeText={set('email')} autoCapitalize="none" keyboardType="email-address" />
-            <Field label="Rekening" value={f.rekening} onChangeText={set('rekening')} />
-            <Field label="Kontak darurat" value={f.kontakDarurat} onChangeText={set('kontakDarurat')} />
-          </Card>
+          <Mut>Nama dan data pribadi tidak bisa diubah HR. Karyawan mengubahnya lewat pengajuan.</Mut>
           <View style={{ flexDirection: 'row', gap: 12 }}>
             <Btn variant="outline" title="Batal" style={{ flex: 1 }} onPress={() => setEdit(false)} disabled={busy} />
             <Btn title="Simpan" style={{ flex: 1 }} onPress={simpan} disabled={busy} />
@@ -111,6 +142,9 @@ export default function HRKaryawanDetailScreen({ navigation, route }) {
           <Card>
             <Pr l="Departemen" v={e.departemen || '-'} />
             <Pr l="Jabatan" v={e.jabatan || '-'} />
+            <Pr l="Shift default" v={shiftNama(e.shift)} />
+            <Pr l="Atasan 1" v={e.atasan1 || '-'} />
+            <Pr l="Atasan 2" v={e.atasan2 || '-'} />
           </Card>
 
           <SectionHead title="Data pribadi" />
@@ -137,6 +171,21 @@ export default function HRKaryawanDetailScreen({ navigation, route }) {
             </View>
             <Bar pct={total ? (sisa / total) * 100 : 0} />
           </Card>
+
+          <SectionHead title="Akun" />
+          <Card style={{ gap: 10 }}>
+            <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
+              <Mut>Status akun</Mut>
+              <Badge label={aktif ? 'Aktif' : 'Nonaktif'} color={aktif ? C.ok : C.mut} bg={aktif ? undefined : C.line} />
+            </View>
+            {e.mustChangePassword ? (
+              <>
+                <Mut style={{ color: C.clay }}>Belum login pertama kali. Password awal belum diganti.</Mut>
+                <Btn variant="outline" title="Kirim ulang password awal" onPress={kirimUlang} />
+              </>
+            ) : null}
+          </Card>
+          <Btn variant={aktif ? 'danger' : 'primary'} title={aktif ? 'Nonaktifkan akun' : 'Aktifkan kembali'} onPress={ubahStatus} />
         </>
       )}
     </Screen>
