@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { View, Text, Alert } from 'react-native';
 import { Screen, H1, Mut, Field, Btn, Card, ListItem, Sw, SectionHead, useToast } from '../ui';
 import { C, F } from '../theme';
@@ -14,13 +14,34 @@ const Toggle = ({ label, sub, value, onChange, last }) => (
   </View>
 );
 
+// Validasi seluruh isian. Mengembalikan { err } atau { patch } siap disimpan ke master.
+function susun(master, lok, ab, lembur, tol) {
+  const l0 = master.lokasi[0];
+  if (!lok.nama.trim()) return { err: 'Nama lokasi tidak boleh kosong' };
+  if ([lok.lat, lok.lng, lok.radius, lok.maxAkurasi, lembur, tol].some((v) => String(v).trim() === '')) return { err: 'Semua kolom angka wajib diisi' };
+  const lat = Number(lok.lat), lng = Number(lok.lng), radius = Number(lok.radius), acc = Number(lok.maxAkurasi), mnt = Number(lembur), tl = Number(tol);
+  if ([lat, lng, radius, acc, mnt, tl].some(Number.isNaN)) return { err: 'Periksa angka koordinat, radius, toleransi, dan batas lembur' };
+  if (lat < -90 || lat > 90 || lng < -180 || lng > 180) return { err: 'Koordinat tidak valid' };
+  if (radius < 10 || radius > 1000) return { err: 'Radius harus 10–1000 meter' };
+  if (acc < 5 || acc > 200) return { err: 'Akurasi GPS harus 5–200 meter' };
+  if (tl < 0 || tl > 120) return { err: 'Toleransi harus 0–120 menit' };
+  if (mnt < 0) return { err: 'Batas lembur tidak valid' };
+  return {
+    patch: {
+      lokasi: [{ ...l0, nama: lok.nama.trim(), lat, lng, radius, maxAkurasi: acc }, ...master.lokasi.slice(1)],
+      aturanAbsen: { ...ab, toleransiMenit: tl },
+      aturanLembur: { minMenit: mnt },
+    },
+  };
+}
+
 export default function HRPengaturanScreen(props) {
   const { master } = useApp();
   if (!master) return null;
   return <Form {...props} />;
 }
 
-// Master data lokasi, geofence, dan aturan -> disimpan ke master dan langsung dipakai layar absen
+// Master data lokasi, geofence, dan aturan. Tersimpan otomatis ke master dan langsung dipakai layar absen.
 function Form({ navigation }) {
   const { master, saveMaster, logout, user } = useApp();
   const toast = useToast();
@@ -29,28 +50,45 @@ function Form({ navigation }) {
   const [ab, setAb] = useState(master.aturanAbsen);
   const [lembur, setLembur] = useState(String(master.aturanLembur.minMenit));
   const [tol, setTol] = useState(String(master.aturanAbsen.toleransiMenit));
+  const [galat, setGalat] = useState('');
   const set = (k) => (v) => setLok((x) => ({ ...x, [k]: v }));
   const info = (type) => navigation.navigate('Info', { type });
 
-  async function simpan() {
-    if (!lok.nama.trim()) return toast('Nama lokasi tidak boleh kosong');
-    const lat = Number(lok.lat), lng = Number(lok.lng), radius = Number(lok.radius), acc = Number(lok.maxAkurasi), mnt = Number(lembur), tl = Number(tol);
-    if ([lat, lng, radius, acc, mnt, tl].some(Number.isNaN)) return toast('Periksa angka koordinat, radius, toleransi, dan batas lembur');
-    if (radius < 10 || radius > 1000) return toast('Radius harus 10–1000 meter');
-    if (acc < 5 || acc > 200) return toast('Akurasi GPS harus 5–200 meter');
-    if (tl < 0 || tl > 120) return toast('Toleransi harus 0–120 menit');
-    if (mnt < 0) return toast('Batas lembur tidak valid');
-    await saveMaster({
-      lokasi: [{ ...l0, nama: lok.nama.trim(), lat, lng, radius, maxAkurasi: acc }, ...master.lokasi.slice(1)],
-      aturanAbsen: { ...ab, toleransiMenit: tl }, aturanLembur: { minMenit: mnt },
-    });
-    toast('Pengaturan tersimpan, berlaku untuk semua karyawan');
-  }
+  // --- Simpan otomatis ---
+  const simpanRef = useRef(saveMaster); simpanRef.current = saveMaster;
+  const terakhir = useRef(JSON.stringify([lok, ab, lembur, tol])); // isian yang sudah tersimpan
+  const tunda = useRef(null);                                       // { patch, kini } yang menunggu disimpan
+
+  const kirim = async () => {
+    const p = tunda.current;
+    if (!p) return;
+    tunda.current = null;
+    await simpanRef.current(p.patch);
+    terakhir.current = p.kini;
+  };
+
+  useEffect(() => {
+    const kini = JSON.stringify([lok, ab, lembur, tol]);
+    if (kini === terakhir.current) { tunda.current = null; setGalat(''); return; }
+    const r = susun(master, lok, ab, lembur, tol);
+    if (r.err) { tunda.current = null; setGalat(r.err); return; } // isian belum valid: jangan simpan
+    setGalat('');
+    tunda.current = { patch: r.patch, kini };
+    const t = setTimeout(async () => {
+      try { await kirim(); toast('Pengaturan tersimpan'); } catch (e) { setGalat('Gagal menyimpan, coba lagi'); }
+    }, 700);
+    return () => clearTimeout(t);
+  }, [lok, ab, lembur, tol]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  // Keluar dari layar sebelum jeda 700 ms selesai: simpan sisanya
+  useEffect(() => () => { kirim().catch(() => {}); }, []); // eslint-disable-line react-hooks/exhaustive-deps
 
   return (
     <Screen>
       <H1>Pengaturan</H1>
-      <Mut style={{ marginTop: -4 }}>Berlaku untuk semua karyawan setelah disimpan.</Mut>
+      <Mut style={{ marginTop: -4, color: galat ? C.bad : C.mut }}>
+        {galat ? `Belum disimpan: ${galat}` : 'Perubahan tersimpan otomatis dan berlaku untuk semua karyawan.'}
+      </Mut>
 
       <SectionHead title="Lokasi kantor" />
       <Card style={{ gap: 14 }}>
@@ -74,7 +112,6 @@ function Form({ navigation }) {
         <Toggle label="Wajib foto selfie" sub="Saat absen masuk" value={ab.wajibSelfie} onChange={(v) => setAb({ ...ab, wajibSelfie: v })} />
         <Toggle last label="Tolak lokasi palsu" sub="Deteksi mock location" value={ab.tolakLokasiPalsu} onChange={(v) => setAb({ ...ab, tolakLokasiPalsu: v })} />
       </Card>
-      <Btn title="Simpan perubahan" onPress={simpan} />
 
       <SectionHead title="Data HR" />
       <Card style={{ paddingVertical: 2 }}>
@@ -87,7 +124,6 @@ function Form({ navigation }) {
       <SectionHead title="Akun" />
       <Card style={{ paddingVertical: 2 }}>
         <ListItem icon="user" title={user.nama} sub={user.jabatan} right={null} />
-        <ListItem icon="key" title="Ubah password" sub="Ganti password login" onPress={() => navigation.navigate('UbahPassword')} />
         <ListItem last icon="lock" title="Ubah PIN" sub="Ganti PIN 4 digit" onPress={() => navigation.navigate('UbahPin')} />
       </Card>
       <Btn variant="danger" title="Keluar"

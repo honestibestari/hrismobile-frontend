@@ -14,7 +14,10 @@ export default function HRKaryawanScreen({ navigation }) {
   const list = pegawai.filter((e) => e.nama.toLowerCase().includes(kata) || e.id.toLowerCase().includes(kata));
 
   return (
-    <Screen>
+    <Screen
+      footerInset={false}
+      footer={<Btn title="Tambah karyawan" onPress={() => navigation.navigate('HRKaryawanBaru')} />}
+    >
       <H1>Karyawan</H1>
       <Mut style={{ marginTop: -10 }}>{pegawai.length} karyawan terdaftar</Mut>
       <Field value={q} onChangeText={setQ} placeholder="Cari nama karyawan" />
@@ -40,7 +43,6 @@ export default function HRKaryawanScreen({ navigation }) {
         </Card>
       )}
 
-      <Btn title="Tambah karyawan" onPress={() => navigation.navigate('HRKaryawanBaru')} />
     </Screen>
   );
 }
