@@ -35,7 +35,7 @@ export function PasswordAwal({ value, onSalin }) {
 }
 
 // Pilihan tunggal berupa pil, boleh turun baris
-function Pilih({ items, value, onChange }) {
+export function Pilih({ items, value, onChange }) {
   return (
     <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
       {items.map((i) => {

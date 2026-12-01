@@ -21,6 +21,10 @@ import HRPengaturanScreen from './screens/HRPengaturanScreen';
 import HRDetailScreen from './screens/HRDetailScreen';
 import HRKaryawanDetailScreen from './screens/HRKaryawanDetailScreen';
 import HRKaryawanBaruScreen from './screens/HRKaryawanBaruScreen';
+import HRShiftScreen from './screens/HRShiftScreen';
+import HRShiftFormScreen from './screens/HRShiftFormScreen';
+import HRDokumenScreen from './screens/HRDokumenScreen';
+import HRUnggahScreen from './screens/HRUnggahScreen';
 import AbsenScreen from './screens/AbsenScreen';
 import AbsenMenuScreen from './screens/AbsenMenuScreen';
 import CutiScreen from './screens/CutiScreen';
@@ -115,6 +119,10 @@ function Utama() {
       <Stack.Screen name="HRDetail" component={HRDetailScreen} />
       <Stack.Screen name="HRKaryawanDetail" component={HRKaryawanDetailScreen} />
       <Stack.Screen name="HRKaryawanBaru" component={HRKaryawanBaruScreen} />
+      <Stack.Screen name="HRShift" component={HRShiftScreen} />
+      <Stack.Screen name="HRShiftForm" component={HRShiftFormScreen} />
+      <Stack.Screen name="HRDokumen" component={HRDokumenScreen} />
+      <Stack.Screen name="HRUnggah" component={HRUnggahScreen} />
     </Stack.Navigator>
   );
 }

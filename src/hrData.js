@@ -43,12 +43,7 @@ export function rekapHariIni(hr) {
   };
 }
 
-// ---------- Karyawan: password awal, validasi, dan bentuk data ----------
-// Password awal acak 8 karakter (tanpa huruf/angka yang mirip: 0 O 1 l I).
-// Catatan: ini lapisan MOCK. Di produksi, password awal dibuat dan di-hash oleh backend.
-const ALFA = 'ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnpqrstuvwxyz23456789';
-export const buatPasswordAwal = () => Array.from({ length: 8 }, () => ALFA[Math.floor(Math.random() * ALFA.length)]).join('');
-
+// ---------- Karyawan: validasi dan bentuk data ----------
 const tt = (f, k) => String(f[k] == null ? '' : f[k]).trim();
 
 // Mengembalikan pesan error (string) atau null bila valid. `lain` = karyawan lain (untuk cek duplikat).
@@ -72,3 +67,33 @@ export const dataKaryawan = (f) => ({
   kontrakSampai: tt(f, 'kontrakSampai'), kuotaCuti: Number(tt(f, 'kuotaCuti')),
   alamat: tt(f, 'alamat'), rekening: tt(f, 'rekening'), kontakDarurat: tt(f, 'kontakDarurat'),
 });
+
+// ---------- Shift ----------
+export const NAMA_HARI = ['Minggu', 'Senin', 'Selasa', 'Rabu', 'Kamis', 'Jumat', 'Sabtu']; // indeks = getDay()
+export const NAMA_PENDEK = ['Min', 'Sen', 'Sel', 'Rab', 'Kam', 'Jum', 'Sab'];
+export const URUT_HARI = [1, 2, 3, 4, 5, 6, 0];                                             // tampil Senin..Minggu
+// Ketik "0800" -> "08:00"
+export const formatJam = (v) => { const d = String(v).replace(/\D/g, '').slice(0, 4); return d.length > 2 ? `${d.slice(0, 2)}:${d.slice(2)}` : d; };
+export const jamValid = (s) => /^([01]\d|2[0-3]):[0-5]\d$/.test(s);
+export const menitJam = (s) => { const [h, m] = s.split(':').map(Number); return h * 60 + m; };
+export const durasiShift = (mulai, selesai) => { const m = menitJam(selesai) - menitJam(mulai); const j = Math.floor(m / 60), s = m % 60; return s ? `${j} jam ${s} menit` : `${j} jam`; };
+// Nama-nama hari yang memakai shift ini di jadwal mingguan
+export const hariDipakai = (master, shiftId) => master.jadwalMingguan.map((id, i) => (id === shiftId ? NAMA_HARI[i] : null)).filter(Boolean);
+
+// ---------- Dokumen (slip gaji, kontrak kerja) ----------
+// Ketik "202610" -> "2026-10"
+export const formatPeriode = (v) => { const d = String(v).replace(/\D/g, '').slice(0, 6); return d.length > 4 ? `${d.slice(0, 4)}-${d.slice(4)}` : d; };
+export const periodeValid = (s) => /^\d{4}-(0[1-9]|1[0-2])$/.test(s);
+export const ukuranFile = (b) => (b >= 1048576 ? `${(b / 1048576).toFixed(1)} MB` : `${Math.max(1, Math.round((b || 0) / 1024))} KB`);
+// Dokumen satu karyawan menurut jenis ('slip' | 'kontrak'). Yang terakhir diunggah paling atas.
+export const dokumenOf = (e, jenis) => ((e && e.dokumen) || [])
+  .filter((d) => d.jenis === jenis)
+  .sort((a, b) => String(b.diunggah).localeCompare(String(a.diunggah)));
+
+// Warna shift: pilihan HR, atau otomatis menurut urutan bila belum dipilih
+export const WARNA_SHIFT = ['#1B56E0', '#0E7C66', '#C2410C', '#7C3AED', '#0891B2', '#BE185D'];
+export const warnaShift = (master, s) => {
+  if (s.warna) return s.warna;
+  const i = master.shifts.findIndex((x) => x.id === s.id);
+  return WARNA_SHIFT[(i < 0 ? 0 : i) % WARNA_SHIFT.length];
+};

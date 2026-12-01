@@ -1,16 +1,16 @@
 import React, { useState } from 'react';
-import { View, Text } from 'react-native';
-import { Screen, Header, Card, Avatar, Btn, Pr, Bar, Empty, SectionHead, Mut, useToast, initial } from '../ui';
+import { View, Text, Alert } from 'react-native';
+import { Screen, Header, Card, Avatar, Btn, Pr, Bar, Empty, ListItem, SectionHead, Mut, useToast, initial } from '../ui';
 import { C, F } from '../theme';
 import { useApp } from '../store';
 import { sisaHari } from '../util';
-import { fdmy, cutiDipakai, validasiKaryawan, dataKaryawan } from '../hrData';
-import { KaryawanForm, PasswordAwal, salinTeks } from '../FormKaryawan';
+import { fdmy, cutiDipakai, validasiKaryawan, dataKaryawan, dokumenOf } from '../hrData';
+import { KaryawanForm } from '../FormKaryawan';
 
 const s = (v) => (v == null ? '' : String(v));
 
 export default function HRKaryawanDetailScreen({ navigation, route }) {
-  const { hr, master, updateEmployee } = useApp();
+  const { hr, master, user, updateEmployee, deleteEmployee } = useApp();
   const toast = useToast();
   const [edit, setEdit] = useState(false);
   const [f, setF] = useState({});
@@ -53,6 +53,23 @@ export default function HRKaryawanDetailScreen({ navigation, route }) {
       toast('Data karyawan diperbarui');
     } catch (er) { setBusy(false); toast('Gagal menyimpan data'); }
   }
+
+  function hapus() {
+    Alert.alert('Hapus karyawan?', `${e.nama} beserta seluruh datanya (absensi, pengajuan, notifikasi, dan dokumen) akan dihapus permanen. Tindakan ini tidak bisa dibatalkan.`, [
+      { text: 'Batal', style: 'cancel' },
+      {
+        text: 'Hapus', style: 'destructive',
+        onPress: async () => {
+          navigation.goBack();
+          try { await deleteEmployee(e.id); toast('Karyawan dihapus'); } catch (er) { toast('Gagal menghapus karyawan'); }
+        },
+      },
+    ]);
+  }
+
+  const docKontrak = dokumenOf(e, 'kontrak');
+  const docSlip = dokumenOf(e, 'slip');
+  const ringkas = (docs, kosong) => (docs.length ? `${docs.length} berkas · terakhir: ${docs[0].label}` : kosong);
 
   const pribadi = [
     ['Alamat', e.alamat], ['Nomor telepon', e.telepon], ['Email', e.email],
@@ -105,6 +122,11 @@ export default function HRKaryawanDetailScreen({ navigation, route }) {
               <Text style={{ fontFamily: F.sansB, fontSize: 14, color: sk != null && sk < 0 ? C.bad : C.ink }}>{sk == null ? '-' : `${sk} hari`}</Text>
             </View>
             <Bar pct={sk == null ? 0 : Math.max(4, Math.min(100, (sk / 365) * 100))} />
+            <View style={{ borderTopWidth: 1, borderTopColor: C.line, marginTop: 6 }}>
+              <ListItem last icon="briefcase" title="Dokumen kontrak kerja"
+                sub={ringkas(docKontrak, 'Belum ada berkas. Ketuk untuk mengunggah.')}
+                onPress={() => navigation.navigate('HRDokumen', { jenis: 'kontrak', id: e.id })} />
+            </View>
           </Card>
 
           <SectionHead title="Kuota cuti" />
@@ -116,18 +138,16 @@ export default function HRKaryawanDetailScreen({ navigation, route }) {
             <Bar pct={total ? (sisa / total) * 100 : 0} />
           </Card>
 
-          {e.password ? (
-            <>
-              <SectionHead title="Akun login" />
-              <Card style={{ gap: 14 }}>
-                {e.wajibGantiPassword ? (
-                  <>
-                    <PasswordAwal value={e.password} onSalin={() => salinTeks(e.password, toast, 'Password disalin')} />
-                    <Mut style={{ marginTop: -6 }}>Karyawan belum mengganti password awal ini.</Mut>
-                  </>
-                ) : <Mut>Karyawan sudah mengganti password sendiri.</Mut>}
-              </Card>
-            </>
+
+          <SectionHead title="Slip gaji" />
+          <Card style={{ paddingVertical: 2 }}>
+            <ListItem last icon="file-text" title="Slip gaji"
+              sub={ringkas(docSlip, 'Belum ada berkas. Ketuk untuk mengunggah.')}
+              onPress={() => navigation.navigate('HRDokumen', { jenis: 'slip', id: e.id })} />
+          </Card>
+
+          {e.role === 'employee' && e.id !== (user && user.id) ? (
+            <Btn variant="danger" title="Hapus karyawan" onPress={hapus} />
           ) : null}
         </>
       )}

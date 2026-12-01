@@ -1,6 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { View, Text, Alert } from 'react-native';
-import { Screen, H1, Mut, Field, Btn, Card, ListItem, Sw, SectionHead, useToast } from '../ui';
+import { Screen, H1, Mut, Field, Btn, Card, ListItem, Sw, SectionHead } from '../ui';
 import { C, F } from '../theme';
 import { useApp } from '../store';
 
@@ -44,7 +44,6 @@ export default function HRPengaturanScreen(props) {
 // Master data lokasi, geofence, dan aturan. Tersimpan otomatis ke master dan langsung dipakai layar absen.
 function Form({ navigation }) {
   const { master, saveMaster, logout, user } = useApp();
-  const toast = useToast();
   const l0 = master.lokasi[0];
   const [lok, setLok] = useState({ nama: l0.nama, lat: String(l0.lat), lng: String(l0.lng), radius: String(l0.radius), maxAkurasi: String(l0.maxAkurasi) });
   const [ab, setAb] = useState(master.aturanAbsen);
@@ -52,7 +51,6 @@ function Form({ navigation }) {
   const [tol, setTol] = useState(String(master.aturanAbsen.toleransiMenit));
   const [galat, setGalat] = useState('');
   const set = (k) => (v) => setLok((x) => ({ ...x, [k]: v }));
-  const info = (type) => navigation.navigate('Info', { type });
 
   // --- Simpan otomatis ---
   const simpanRef = useRef(saveMaster); simpanRef.current = saveMaster;
@@ -75,7 +73,7 @@ function Form({ navigation }) {
     setGalat('');
     tunda.current = { patch: r.patch, kini };
     const t = setTimeout(async () => {
-      try { await kirim(); toast('Pengaturan tersimpan'); } catch (e) { setGalat('Gagal menyimpan, coba lagi'); }
+      try { await kirim(); } catch (e) { setGalat('Gagal menyimpan, coba lagi'); }
     }, 700);
     return () => clearTimeout(t);
   }, [lok, ab, lembur, tol]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -113,12 +111,9 @@ function Form({ navigation }) {
         <Toggle last label="Tolak lokasi palsu" sub="Deteksi mock location" value={ab.tolakLokasiPalsu} onChange={(v) => setAb({ ...ab, tolakLokasiPalsu: v })} />
       </Card>
 
-      <SectionHead title="Data HR" />
+      <SectionHead title="Jadwal kerja" />
       <Card style={{ paddingVertical: 2 }}>
-        <ListItem icon="sun" title="Kuota cuti" sub="Sisa cuti per karyawan" onPress={() => info('hr-kuota')} />
-        <ListItem icon="shield" title="Kontrak karyawan" sub="Masa berlaku kontrak" onPress={() => info('hr-kontrak')} />
-        <ListItem icon="clock" title="Pola shift" sub="Jam kerja per shift" onPress={() => info('hr-shift')} />
-        <ListItem last icon="file-text" title="Slip gaji" sub="Unggah slip karyawan" onPress={() => info('hr-slip')} />
+        <ListItem last icon="clock" title="Pola shift" sub="Atur shift dan hari kerja" onPress={() => navigation.navigate('HRShift')} />
       </Card>
 
       <SectionHead title="Akun" />
