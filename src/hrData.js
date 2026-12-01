@@ -42,3 +42,33 @@ export function rekapHariIni(hr) {
     luar: (hr.summary && hr.summary.luarRadius) || 0,
   };
 }
+
+// ---------- Karyawan: password awal, validasi, dan bentuk data ----------
+// Password awal acak 8 karakter (tanpa huruf/angka yang mirip: 0 O 1 l I).
+// Catatan: ini lapisan MOCK. Di produksi, password awal dibuat dan di-hash oleh backend.
+const ALFA = 'ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnpqrstuvwxyz23456789';
+export const buatPasswordAwal = () => Array.from({ length: 8 }, () => ALFA[Math.floor(Math.random() * ALFA.length)]).join('');
+
+const tt = (f, k) => String(f[k] == null ? '' : f[k]).trim();
+
+// Mengembalikan pesan error (string) atau null bila valid. `lain` = karyawan lain (untuk cek duplikat).
+export function validasiKaryawan(f, maks, lain = []) {
+  const kosong = [['nama', 'Nama'], ['jabatan', 'Jabatan'], ['departemen', 'Departemen'], ['email', 'Email'], ['telepon', 'Nomor telepon'], ['kontrakSampai', 'Tanggal kontrak']].find(([k]) => !tt(f, k));
+  if (kosong) return `${kosong[1]} wajib diisi`;
+  if (!/^\S+@\S+\.\S+$/.test(tt(f, 'email'))) return 'Format email tidak valid';
+  if (!tglValid(tt(f, 'kontrakSampai'))) return 'Tanggal kontrak harus berformat TTTT-BB-HH';
+  const kq = Number(tt(f, 'kuotaCuti'));
+  if (tt(f, 'kuotaCuti') === '' || !Number.isInteger(kq) || kq < 0 || kq > maks) return `Kuota cuti harus 0–${maks} hari`;
+  if (lain.some((e) => e.nama.toLowerCase() === tt(f, 'nama').toLowerCase())) return 'Nama sudah dipakai';
+  if (lain.some((e) => (e.email || '').toLowerCase() === tt(f, 'email').toLowerCase())) return 'Email sudah terdaftar';
+  return null;
+}
+
+// Data bersih siap disimpan ke api (teks di-trim, kuota jadi angka)
+export const dataKaryawan = (f) => ({
+  nama: tt(f, 'nama'), jabatan: tt(f, 'jabatan'), departemen: tt(f, 'departemen'),
+  email: tt(f, 'email'), telepon: tt(f, 'telepon'),
+  shiftId: tt(f, 'shiftId'), atasan1: tt(f, 'atasan1'), atasan2: tt(f, 'atasan2'),
+  kontrakSampai: tt(f, 'kontrakSampai'), kuotaCuti: Number(tt(f, 'kuotaCuti')),
+  alamat: tt(f, 'alamat'), rekening: tt(f, 'rekening'), kontakDarurat: tt(f, 'kontakDarurat'),
+});

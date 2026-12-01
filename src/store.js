@@ -60,6 +60,7 @@ export function AppProvider({ children }) {
     saveMaster: run((p) => api.saveMaster(p)),
     addEmployee: run((e) => api.addEmployee(e)),
     updateEmployee: run((id, p) => api.updateEmployee(id, p)),
+    ubahPassword: async (lama, baru) => { await api.changePassword(ref.current.user.id, lama, baru); patch({ user: { ...ref.current.user, wajibGantiPassword: false } }); },
     setAktif: run((id, aktif) => api.setAktif(id, aktif)),
     kirimUlangPassword: run((id) => api.kirimUlangPassword(id)),
     forgotPassword: (email) => api.forgotPassword(email),

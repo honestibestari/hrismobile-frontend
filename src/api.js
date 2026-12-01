@@ -125,11 +125,10 @@ export const api = {
   async login(email, password) {
     const d = await get(); await wait();
     const u = d.employees.find((e) => e.email.toLowerCase() === email.trim().toLowerCase());
-    // Pesan sama untuk email tidak terdaftar dan sandi salah (sesuai PDF).
-    // Demo: akun lama menerima sandi apa pun; akun buatan HR wajib memakai password awal.
-    if (!u || !password || (u._pw && u._pw !== password)) throw new Error('Email atau kata sandi salah.');
-    if (u.aktif === false) throw new Error('Akun dinonaktifkan. Hubungi HR.'); // ACCOUNT_INACTIVE
-    return publik(u);
+    if (!u || !password) throw new Error('Email atau kata sandi salah.');
+    if (u.password && u.password !== password) throw new Error('Email atau kata sandi salah.');
+    const { password: _pw, ...aman } = u; // jangan simpan password di sesi
+    return aman;
   },
   async changePassword(userId, current, next) {
     const d = await get(); await wait();
@@ -219,6 +218,13 @@ export const api = {
     const lama = e.nama; Object.assign(e, patch);
     if (patch.nama && patch.nama !== lama) d.requests.forEach((r) => { if (r.userId === id) r.nama = patch.nama; });
     await save();
+  },
+  async changePassword(userId, lama, baru) {
+    const d = await get(); await wait();
+    const e = d.employees.find((x) => x.id === userId);
+    if (!e) throw new Error('Akun tidak ditemukan.');
+    if (e.password && e.password !== lama) throw new Error('Password saat ini salah.');
+    e.password = baru; e.wajibGantiPassword = false; await save();
   },
   async hrData() {
     const d = await get(); const t = ymd(new Date());
