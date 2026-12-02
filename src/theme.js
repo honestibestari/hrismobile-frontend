@@ -11,12 +11,18 @@ export const F = {
   sansB: 'PlusJakartaSans_700Bold',
 };
 export const R = { sm: 8, md: 12, lg: 16, xl: 20, pill: 999 };
-// Tanpa bayangan: kartu hanya memakai garis tipis (sama dengan tampilan HTML)
+// Kartu biasa memakai garis tipis tanpa bayangan
 export const SH = { shadowOpacity: 0, elevation: 0 };
 export const tint = (hex, a = '1F') => hex + a;
 
+// Gradasi hero dan layar login
+export const GRAD = ['#2A6BF0', '#1B56E0', '#1446BA'];
+export const GRAD_LOGIN = ['#2A6BF0', '#0F3FB0'];
+// Bayangan lembut untuk kartu utama (Card raised) dan tombol utama
+export const SHADOW = { shadowColor: '#14213D', shadowOpacity: 0.1, shadowRadius: 16, shadowOffset: { width: 0, height: 8 }, elevation: 4 };
+export const SHADOW_BTN = { shadowColor: '#1B56E0', shadowOpacity: 0.3, shadowRadius: 12, shadowOffset: { width: 0, height: 6 }, elevation: 4 };
+
 // Gaya tab bar bawah sesuai HTML (nav: latar putih, garis atas tipis, label 11px).
-// Pakai di navigator: <Tab.Navigator screenOptions={tabScreenOptions}>
 export const tabScreenOptions = {
   headerShown: false,
   tabBarActiveTintColor: C.blue,

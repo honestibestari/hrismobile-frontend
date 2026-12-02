@@ -4,7 +4,8 @@ import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context'
 import { StatusBar } from 'expo-status-bar';
 import { useIsFocused } from '@react-navigation/native';
 import { Feather } from '@expo/vector-icons';
-import { C, F, R, tint } from './theme';
+import { LinearGradient } from 'expo-linear-gradient';
+import { C, F, R, tint, GRAD, SHADOW, SHADOW_BTN } from './theme';
 import { ringkasTanggal } from './util';
 
 /* ---------- Teks ---------- */
@@ -57,13 +58,14 @@ export function Screen({ children, scroll = true, style, bg = C.paper, footer, f
   );
 }
 
-// Kepala halaman biru polos (tanpa hiasan)
+// Kepala halaman biru bergradasi
 export function Hero({ children, style }) {
   const { top } = useSafeAreaInsets();
   return (
-    <View style={[{ backgroundColor: C.blue, paddingTop: top + 14, paddingHorizontal: 20, paddingBottom: 62, gap: 16, borderBottomLeftRadius: R.xl, borderBottomRightRadius: R.xl }, style]}>
+    <LinearGradient colors={GRAD} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }}
+      style={[{ paddingTop: top + 14, paddingHorizontal: 20, paddingBottom: 62, gap: 16, borderBottomLeftRadius: R.xl, borderBottomRightRadius: R.xl }, style]}>
       {children}
-    </View>
+    </LinearGradient>
   );
 }
 
@@ -88,8 +90,9 @@ export function Header({ title, onBack, right, dark }) {
   );
 }
 
-export const Card = ({ children, style, onPress }) => (
-  <Tap onPress={onPress} style={[{ backgroundColor: C.white, borderRadius: R.lg, padding: 16, borderWidth: 1, borderColor: C.line }, style]}>{children}</Tap>
+// raised = kartu utama dengan bayangan lembut (tanpa garis tepi)
+export const Card = ({ children, style, onPress, raised }) => (
+  <Tap onPress={onPress} style={[{ backgroundColor: C.white, borderRadius: raised ? R.xl : R.lg, padding: 16, borderWidth: 1, borderColor: C.line }, raised && { ...SHADOW, borderWidth: 0 }, style]}>{children}</Tap>
 );
 
 // Ikon dalam lingkaran polos (.ic)
@@ -123,7 +126,7 @@ export function Btn({ title, onPress, variant = 'primary', disabled, style, sm }
   const v = VAR[variant];
   return (
     <Tap onPress={onPress} disabled={disabled}
-      style={[{ minHeight: sm ? 38 : 50, borderRadius: R.md, alignItems: 'center', justifyContent: 'center', paddingHorizontal: sm ? 16 : 18, backgroundColor: v.bg, borderWidth: 1, borderColor: v.bd, opacity: disabled ? 0.5 : 1 }, style]}>
+      style={[{ minHeight: sm ? 38 : 50, borderRadius: R.md, alignItems: 'center', justifyContent: 'center', paddingHorizontal: sm ? 16 : 18, backgroundColor: v.bg, borderWidth: 1, borderColor: v.bd, opacity: disabled ? 0.5 : 1 }, variant === 'primary' && !disabled && SHADOW_BTN, style]}>
       <Text style={{ fontFamily: F.sansB, fontSize: sm ? 13 : 15, color: v.fg }}>{title}</Text>
     </Tap>
   );
@@ -414,3 +417,11 @@ export function Sheet({ visible, onClose, title, children }) {
     </Modal>
   );
 }
+
+// Lencana bulat (chip), mis. status lokasi
+export const Pill = ({ label, color = C.blue, icon }) => (
+  <View style={{ flexDirection: 'row', alignItems: 'center', gap: 5, alignSelf: 'flex-start', backgroundColor: tint(color, '1F'), borderRadius: R.pill, paddingHorizontal: 10, paddingVertical: 4 }}>
+    {icon ? <Feather name={icon} size={12} color={color} /> : null}
+    <Text style={{ fontFamily: F.sansB, fontSize: 11.5, color }}>{label}</Text>
+  </View>
+);

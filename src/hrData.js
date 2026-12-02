@@ -97,3 +97,17 @@ export const warnaShift = (master, s) => {
   const i = master.shifts.findIndex((x) => x.id === s.id);
   return WARNA_SHIFT[(i < 0 ? 0 : i) % WARNA_SHIFT.length];
 };
+
+// Jumlah karyawan yang absen tiap hari pada minggu ini (Senin..Minggu), untuk grafik dashboard HR
+export function kehadiranMingguan(hr) {
+  const now = new Date();
+  const sen = new Date(now); sen.setHours(0, 0, 0, 0); sen.setDate(sen.getDate() - ((sen.getDay() + 6) % 7));
+  const total = Math.max(1, ((hr && hr.employees) || []).filter((e) => e.role === 'employee' && e.aktif !== false).length);
+  const hariIni = ymd(now);
+  return Array.from({ length: 7 }, (_, i) => {
+    const d = new Date(sen); d.setDate(sen.getDate() + i);
+    const k = ymd(d);
+    const n = ((hr && hr.attendance) || []).filter((a) => a.date === k).length;
+    return { label: NAMA_PENDEK[d.getDay()], n, pct: Math.min(1, n / total), today: k === hariIni, future: k > hariIni };
+  });
+}

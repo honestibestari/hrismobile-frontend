@@ -85,7 +85,7 @@ function Form({ navigation }) {
     <Screen>
       <H1>Pengaturan</H1>
       <Mut style={{ marginTop: -4, color: galat ? C.bad : C.mut }}>
-        {galat ? `Belum disimpan: ${galat}` : 'Perubahan tersimpan otomatis dan berlaku untuk semua karyawan.'}
+        {galat ? `Belum disimpan: ${galat}` : 'Pengaturan berlaku untuk seluruh karyawan.'}
       </Mut>
 
       <SectionHead title="Lokasi kantor" />

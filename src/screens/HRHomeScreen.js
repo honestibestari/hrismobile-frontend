@@ -1,67 +1,87 @@
 import React from 'react';
 import { ScrollView, View, Text } from 'react-native';
-import { Hero, LightBar, Logo, Avatar, BellBtn, Card, Btn, ListItem, StatRow, Badge, Mut } from '../ui';
+import { Hero, Body, LightBar, Logo, Avatar, BellBtn, Card, ListItem, SectionHead, Badge, Pill, Mut, initial } from '../ui';
 import { C, F } from '../theme';
 import { useApp } from '../store';
-import { sapaan, ymd } from '../util';
+import { sapaan } from '../util';
+import { rekapHariIni, kehadiranMingguan } from '../hrData';
+
+const WARNA = { Hadir: [C.ok], Terlambat: [C.clay], 'Belum absen': [C.mut, C.line] };
+
+const Angka = ({ v, l, c }) => (
+  <Card raised style={{ flex: 1, padding: 14, gap: 2 }}>
+    <Text style={{ fontFamily: F.sansB, fontSize: 26, color: c }}>{v}</Text>
+    <Mut style={{ fontFamily: F.sansS }}>{l}</Mut>
+  </Card>
+);
 
 export default function HRHomeScreen({ navigation }) {
-  const { user, hr, master, unread } = useApp();
-  if (!hr) return null;
-  const s = hr.summary;
-  const pending = hr.requests.filter((r) => r.status === 'pending');
-  const tab = (screen) => navigation.navigate('Tabs', { screen });
-  const today = ymd(new Date());
-  // Rekap absen hari ini: semua karyawan aktif, yang belum absen ditandai abu-abu
-  const rekap = hr.employees.filter((e) => e.role === 'employee' && e.aktif !== false).map((e) => {
-    const a = hr.attendance.find((x) => x.userId === e.id && x.date === today);
-    return { e, a, label: !a ? 'Belum absen' : a.status === 'HADIR' ? 'Hadir' : 'Terlambat' };
-  });
-  const warna = { Hadir: [C.ok], Terlambat: [C.clay], 'Belum absen': [C.mut, C.line] };
+  const { user, master, hr, unread } = useApp();
+  if (!hr) return <View style={{ flex: 1, backgroundColor: C.paper }} />;
+
+  const rk = rekapHariIni(hr);
+  const minggu = kehadiranMingguan(hr);
 
   return (
-    <ScrollView style={{ flex: 1, backgroundColor: C.paper }} contentContainerStyle={{ paddingBottom: 28 }} showsVerticalScrollIndicator={false}>
+    <ScrollView style={{ flex: 1, backgroundColor: C.paper }} showsVerticalScrollIndicator={false}>
       <LightBar />
-      <Hero>
+      <Hero style={{ paddingBottom: 70 }}>
         <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
           <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12 }}>
             <Logo size={34} onDark />
             <View>
               <Text style={{ fontFamily: F.sansB, fontSize: 14, color: '#fff' }}>HRIS Mobile</Text>
-              <Text style={{ fontFamily: F.sans, fontSize: 11, color: C.pale }}>{master.perusahaan}</Text>
+              <Text style={{ fontFamily: F.sans, fontSize: 11, color: C.pale }}>{master && master.perusahaan}</Text>
             </View>
           </View>
           <BellBtn count={unread} onPress={() => navigation.navigate('Notifikasi')} />
         </View>
         <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12 }}>
-          <Avatar text={user.nama[0].toUpperCase()} size={44} uri={user.foto} onDark />
+          <Avatar uri={user.foto} text={initial(user.nama)} size={46} onDark />
           <View style={{ flex: 1 }}>
             <Text style={{ fontFamily: F.sans, fontSize: 12.5, color: C.pale }}>{sapaan()},</Text>
-            <Text numberOfLines={1} style={{ fontFamily: F.sansB, fontSize: 17, color: '#fff' }}>{user.nama}</Text>
+            <Text numberOfLines={1} style={{ fontFamily: F.sansB, fontSize: 18, color: '#fff' }}>{user.nama}</Text>
           </View>
         </View>
       </Hero>
 
-      <View style={{ paddingHorizontal: 20, marginTop: -30, gap: 16 }}>
-        <Card style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 12 }}>
-          <View>
-            <Mut>Menunggu persetujuan</Mut>
-            <Text style={{ fontFamily: F.sansB, fontSize: 26, color: C.ink }}>{pending.length} <Text style={{ fontFamily: F.sansM, fontSize: 14, color: C.mut }}>pengajuan</Text></Text>
+      <Body style={{ marginTop: -60 }}>
+        <View style={{ flexDirection: 'row', gap: 10 }}>
+          <Angka v={rk.hadir} l="Hadir" c={C.ok} />
+          <Angka v={rk.terlambat} l="Terlambat" c={C.clay} />
+          <Angka v={rk.belum} l="Belum absen" c={C.mut} />
+        </View>
+
+        <Card style={{ gap: 12 }}>
+          <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
+            <Text style={{ fontFamily: F.sansB, fontSize: 15, color: C.ink }}>Kehadiran minggu ini</Text>
+            <Mut>jumlah karyawan absen</Mut>
           </View>
-          <Btn sm title="Tinjau" style={{ minHeight: 38, paddingHorizontal: 16 }} onPress={() => tab('Persetujuan')} />
+          <View style={{ flexDirection: 'row', alignItems: 'flex-end', justifyContent: 'space-between', height: 84 }}>
+            {minggu.map((d) => (
+              <View key={d.label} style={{ width: 30, height: Math.max(8, Math.round(d.pct * 84)), borderRadius: 8, backgroundColor: d.n > 0 ? C.blue : C.line, opacity: d.today || d.n === 0 ? 1 : 0.75 }} />
+            ))}
+          </View>
+          <View style={{ flexDirection: 'row', justifyContent: 'space-between' }}>
+            {minggu.map((d) => (
+              <Text key={d.label} style={{ width: 30, textAlign: 'center', fontFamily: d.today ? F.sansB : F.sansS, fontSize: 11, color: d.today ? C.blue : C.mut }}>{d.label}</Text>
+            ))}
+          </View>
         </Card>
 
-        <Text style={{ fontFamily: F.sansB, fontSize: 15, color: C.ink }}>Kehadiran hari ini</Text>
-        <StatRow items={[{ v: s.hadir, l: 'Hadir', c: C.ok }, { v: s.terlambat, l: 'Terlambat', c: C.clay }, { v: s.belumAbsen, l: 'Belum absen' }, { v: s.luarRadius, l: 'Luar radius', c: C.bad }]} />
-
-        <Text style={{ fontFamily: F.sansB, fontSize: 15, color: C.ink }}>Rekap absen hari ini</Text>
-        <Card style={{ paddingVertical: 2 }}>
-          {rekap.map(({ e, a, label }, i) => (
-            <ListItem key={e.id} last={i === rekap.length - 1} avatar={<Avatar text={e.nama[0].toUpperCase()} size={40} />}
-              title={e.nama} sub={`Masuk ${a ? a.in : '—'}`} right={<Badge label={label} color={warna[label][0]} bg={warna[label][1]} />} />
-          ))}
-        </Card>
-      </View>
+        <SectionHead title="Absen hari ini" />
+        {rk.luar > 0 ? <Pill label={`${rk.luar} absen di luar radius`} color={C.clay} icon="alert-circle" /> : null}
+        {rk.rows.length ? (
+          <Card style={{ paddingVertical: 2 }}>
+            {rk.rows.map((x, i) => (
+              <ListItem key={x.nama + i} last={i === rk.rows.length - 1}
+                avatar={<Avatar text={initial(x.nama)} size={40} />}
+                title={x.nama} sub={x.masuk ? `Masuk ${x.masuk}` : 'Belum ada absen masuk'}
+                right={<Badge label={x.status} color={WARNA[x.status][0]} bg={WARNA[x.status][1]} />} />
+            ))}
+          </Card>
+        ) : <Mut style={{ textAlign: 'center', paddingVertical: 20 }}>Belum ada data absensi hari ini.</Mut>}
+      </Body>
     </ScrollView>
   );
 }
