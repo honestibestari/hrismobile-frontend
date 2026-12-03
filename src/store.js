@@ -1,6 +1,7 @@
 import React, { createContext, useCallback, useContext, useEffect, useRef, useState } from 'react';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { api, masterKosong, dataSayaKosong, hrKosong } from './api';
+import { ringkasGalat } from './http';
 
 const Ctx = createContext(null);
 const SK = 'hris.session.v1';
@@ -20,17 +21,25 @@ export function AppProvider({ children }) {
   const ref = useRef(s); ref.current = s;
   const patch = useCallback((p) => setS((x) => ({ ...x, ...p })), []);
 
-  // Muat ulang semua data dari backend. Bila gagal: layar tetap tampil (kosong) dan `error` terisi.
+  // Muat ulang semua data dari backend. Bila gagal: layar tetap tampil (kosong) dan `error` berisi penyebab aslinya.
   const refresh = useCallback(async (u) => {
     u = u || ref.current.user; if (!u) return;
     try {
       const [master, data, hr, notifs] = await Promise.all([
         api.master(), api.myData(), u.role === 'hr' ? api.hrData() : Promise.resolve(null), api.notifs(),
       ]);
-      patch({ master, data, hr, notifs, error: null });
-    } catch (e) {
+      // Request opsional yang gagal tidak membatalkan refresh, tapi penyebabnya tetap ditampilkan
+      const masalah = [...new Set([...(data.masalah || []), ...(master.galat ? [master.galat] : [])])];
+      if (masalah.length) console.warn('[HRIS] sebagian data gagal dimuat:\n' + masalah.join('\n'));
       patch({
-        error: e.message || 'Gagal memuat data.',
+        master, data, hr, notifs,
+        error: masalah.length ? `Sebagian data gagal dimuat: ${masalah.join(' | ')}` : null,
+      });
+    } catch (e) {
+      const pesan = ringkasGalat(e);
+      console.warn('[HRIS] refresh gagal:', pesan);
+      patch({
+        error: pesan,
         data: ref.current.data || dataSayaKosong(),
         hr: ref.current.hr || (u.role === 'hr' ? hrKosong() : null),
       });

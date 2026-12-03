@@ -19,14 +19,23 @@ let refreshing = null; // satu proses refresh saja pada satu waktu
 let onExpired = null;
 
 export class ApiError extends Error {
-  constructor(status, code, message, fields) {
+  // detail = keterangan teknis (method, URL, status, alasan asli) untuk ditampilkan saat debugging
+  constructor(status, code, message, fields, detail) {
     super(message || 'Terjadi kesalahan');
     this.name = 'ApiError';
     this.status = status;
     this.code = code;
     this.fields = fields;
+    this.detail = detail;
   }
 }
+
+// Pesan + detail teknis dalam satu teks (untuk banner / log)
+export const ringkasGalat = (e) => {
+  if (!e) return 'Terjadi kesalahan tak dikenal.';
+  const pesan = e.message || String(e);
+  return e.detail ? `${pesan} [${e.detail}]` : pesan;
+};
 
 export const uuid = () =>
   'xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx'.replace(/[xy]/g, (c) => {
@@ -91,7 +100,8 @@ export const onSessionExpired = (fn) => {
 
 async function send(path, { method = 'GET', body, query, auth = true, headers = {} } = {}) {
   await load();
-  let url = `${BASE_URL}${path}`;
+  const base = `${BASE_URL}${path}`;
+  let url = base;
   if (query) {
     const qs = Object.entries(query)
       .filter(([, v]) => v !== undefined && v !== null && v !== '')
@@ -121,10 +131,15 @@ async function send(path, { method = 'GET', body, query, auth = true, headers = 
     } catch {
       data = text;
     }
-    return { res, data };
+    return { res, data, method, url: base };
   } catch (e) {
-    if (e && e.name === 'AbortError') throw new ApiError(0, 'TIMEOUT', 'Koneksi timeout. Coba lagi.');
-    throw new ApiError(0, 'NETWORK', 'Tidak dapat terhubung ke server. Periksa koneksi internet.');
+    const alasan = (e && e.message) || String(e);
+    if (e && e.name === 'AbortError') {
+      throw new ApiError(0, 'TIMEOUT', 'Koneksi timeout. Coba lagi.', undefined,
+        `${method} ${base}: tidak ada respons dalam ${TIMEOUT_MS / 1000} detik`);
+    }
+    throw new ApiError(0, 'NETWORK', 'Tidak dapat terhubung ke server. Periksa koneksi internet.', undefined,
+      `${method} ${base}: ${alasan}`);
   } finally {
     clearTimeout(timer);
   }
@@ -159,13 +174,16 @@ function refreshSession() {
   return refreshing;
 }
 
-function toError(status, data) {
+function toError(status, data, method, url) {
   const e = (data && typeof data === 'object' && (data.error || data)) || {};
-  return new ApiError(status, e.code, e.message || `Error ${status}`, e.fields || e.details);
+  // Respons bukan JSON (mis. halaman error HTML dari Vercel): tampilkan potongan isinya
+  const mentah = typeof data === 'string' ? data.replace(/<[^>]*>/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 140) : '';
+  const rinci = [`${method} ${url} → HTTP ${status}`, e.code, mentah].filter(Boolean).join(' · ');
+  return new ApiError(status, e.code, e.message || `Error ${status}`, e.fields || e.details, rinci);
 }
 
 export async function request(path, opts = {}) {
-  let { res, data } = await send(path, opts);
+  let { res, data, method, url } = await send(path, opts);
   if (res.status === 401 && opts.auth !== false && refreshToken) {
     if (await refreshSession()) {
       const again = await send(path, opts);
@@ -173,6 +191,6 @@ export async function request(path, opts = {}) {
       data = again.data;
     }
   }
-  if (!res.ok) throw toError(res.status, data);
+  if (!res.ok) throw toError(res.status, data, method, url);
   return data;
 }

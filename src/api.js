@@ -4,7 +4,7 @@
 // supaya tidak diam-diam menyimpan data palsu di HP.
 import { api as mock, shiftOf } from './apiMock';
 import {
-  request, getDevice, setTokens, clearTokens, hasSession, uuid, init, hasToken, onSessionExpired,
+  request, getDevice, setTokens, clearTokens, hasSession, uuid, init, hasToken, onSessionExpired, ringkasGalat,
 } from './http';
 import { ymd } from './util';
 
@@ -21,7 +21,7 @@ export const masterKosong = () => ({
   kontakHR: { email: '', telepon: '', jam: '' }, jenisPengajuan: [],
 });
 export const dataSayaKosong = () => ({
-  pendingSync: 0, today: null, history: [], requests: [], dokumen: [], kuota: { total: 0, sisa: 0 },
+  pendingSync: 0, today: null, history: [], requests: [], dokumen: [], kuota: { total: 0, sisa: 0 }, masalah: [],
 });
 export const hrKosong = () => ({
   employees: [], attendance: [], requests: [],
@@ -183,7 +183,7 @@ const real = {
 
   /* ---------- Master (UI tetap dari mock; lokasi & aturan absen dari server) ---------- */
   async master() {
-    const base = await mock.master();
+    const base = masterKosong();
     try {
       const t = await request('/attendance/today');
       const o = (t.rules && t.rules.office) || t.office;
@@ -194,8 +194,9 @@ const real = {
           : base.lokasi,
         aturanAbsen: { ...base.aturanAbsen, wajibSelfie: t.rules.selfie_required, tolakLokasiPalsu: t.rules.reject_mock },
       };
-    } catch {
-      return base;
+    } catch (e) {
+      // Tetap pakai data dasar, tapi catat penyebab aslinya supaya bisa ditampilkan
+      return { ...base, galat: ringkasGalat(e) };
     }
   },
 
@@ -205,12 +206,17 @@ const real = {
     const prev = new Date(now.getFullYear(), now.getMonth() - 1, 1);
     const bulan = (d) => ymd(d).slice(0, 7);
 
+    // Request opsional: bila gagal, layar tetap tampil, tapi penyebabnya dicatat di `masalah`
+    const masalah = [];
+    const coba = (path, opts, cadangan) =>
+      request(path, opts).catch((e) => { masalah.push(ringkasGalat(e)); return cadangan; });
+
     const [todayR, meR, reqR, h1, h2] = await Promise.all([
-      request('/attendance/today').catch(() => null),
-      request('/me').catch(() => null),
-      request('/requests', { query: { limit: 50 } }),
-      request('/attendance/history', { query: { month: bulan(now), per_page: 100 } }).catch(() => ({ data: [] })),
-      request('/attendance/history', { query: { month: bulan(prev), per_page: 100 } }).catch(() => ({ data: [] })),
+      coba('/attendance/today', undefined, null),
+      coba('/me', undefined, null),
+      request('/requests', { query: { limit: 50 } }), // wajib: bila gagal, errornya dilempar apa adanya
+      coba('/attendance/history', { query: { month: bulan(now), per_page: 100 } }, { data: [] }),
+      coba('/attendance/history', { query: { month: bulan(prev), per_page: 100 } }, { data: [] }),
     ]);
 
     const prof = meR && (meR.data || meR);
@@ -240,6 +246,7 @@ const real = {
       dokumen: [], // belum ada endpoint slip gaji / kontrak
       kuota: { total: lb ? lb.annual_quota : 0, sisa: lb ? lb.remaining : 0 },
       server: { today: todayR }, // shift, rules, office, incomplete_count apa adanya
+      masalah,
     };
   },
 

@@ -371,13 +371,16 @@ export function JenisList({ items, kuota, onPick, awal }) {
   );
 }
 
-// Banner saat data gagal dimuat dari backend (ketuk untuk mencoba lagi)
+// Banner saat data gagal dimuat dari backend (ketuk untuk mencoba lagi).
+// Ikon wifi-off hanya untuk error jaringan/timeout; error lain memakai alert-circle.
+// Teks bisa disalin (selectable) supaya detail teknisnya mudah dikirim.
 export function GalatMuat({ pesan, onUlang }) {
   if (!pesan) return null;
+  const jaringan = /terhubung|timeout/i.test(pesan);
   return (
     <Tap onPress={onUlang} style={{ flexDirection: 'row', alignItems: 'center', gap: 10, padding: 12, borderRadius: R.md, backgroundColor: '#FBE9E5' }}>
-      <Feather name="wifi-off" size={16} color={C.bad} />
-      <Text style={{ flex: 1, fontFamily: F.sansS, fontSize: 12.5, color: C.bad }}>{pesan}</Text>
+      <Feather name={jaringan ? 'wifi-off' : 'alert-circle'} size={16} color={C.bad} />
+      <Text selectable style={{ flex: 1, fontFamily: F.sansS, fontSize: 11.5, color: C.bad }}>{pesan}</Text>
       <Text style={{ fontFamily: F.sansB, fontSize: 12.5, color: C.bad }}>Coba lagi</Text>
     </Tap>
   );
