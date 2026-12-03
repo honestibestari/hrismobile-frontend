@@ -11,14 +11,39 @@ import { ymd } from './util';
 export { shiftOf, onSessionExpired };
 export { ApiError } from './http';
 
+/* ------------- Katalog jenis pengajuan (konfigurasi tampilan) ------------- */
+// grup: cuti | izin | absen | umum (menu Pengajuan) | lembur
+// hrOnly = cukup persetujuan HR. fields: rentang, tanggal, jam, dataPribadi. Alasan selalu ada.
+// id harus cocok dengan TYPE_TO_CODE di bawah.
+const JENIS_PENGAJUAN = [
+  { id: 'cuti', nama: 'Cuti Tahunan', grup: 'cuti', ikon: 'sun', desk: 'Sisa {sisa} dari {total} hari', kuota: true, fields: ['rentang'] },
+  { id: 'sakit', nama: 'Cuti Sakit', grup: 'cuti', ikon: 'thermometer', desk: 'Lampirkan surat keterangan dokter', hrOnly: true, lampiranWajib: true, fields: ['rentang'] },
+  { id: 'duka', nama: 'Cuti Meninggal', grup: 'cuti', ikon: 'heart', desk: 'Keluarga inti meninggal dunia', hrOnly: true, lampiranWajib: true, fields: ['rentang'] },
+  { id: 'bencana', nama: 'Cuti Bencana', grup: 'cuti', ikon: 'alert-triangle', desk: 'Banjir, gempa, atau bencana lain', hrOnly: true, lampiranWajib: true, fields: ['rentang'] },
+  { id: 'half', nama: 'Izin Setengah Hari', grup: 'izin', ikon: 'clock', desk: 'Pagi atau siang', hrOnly: true, fields: ['tanggal', 'jam'] },
+  { id: 'telat', nama: 'Izin Datang Terlambat', grup: 'izin', ikon: 'clock', desk: 'Beri tahu sebelum jam masuk', hrOnly: true, fields: ['tanggal', 'jam'] },
+  { id: 'cepat', nama: 'Izin Pulang Cepat', grup: 'izin', ikon: 'clock', desk: 'Pulang sebelum jam selesai', hrOnly: true, fields: ['tanggal', 'jam'] },
+  { id: 'pribadi', nama: 'Izin Keperluan Pribadi', grup: 'izin', ikon: 'user', desk: 'Tidak masuk satu hari penuh', hrOnly: true, fields: ['tanggal'] },
+  { id: 'keluar', nama: 'Izin Keluar Kantor', grup: 'izin', ikon: 'map-pin', desk: 'Keluar sementara saat jam kerja', hrOnly: true, fields: ['tanggal', 'jam'] },
+  { id: 'wfh', nama: 'Absen Online (WFH)', grup: 'absen', ikon: 'home', desk: 'Bekerja dari rumah', hrOnly: true, fields: ['tanggal'] },
+  { id: 'perdin', nama: 'Dinas Luar', grup: 'absen', ikon: 'briefcase', desk: 'Perjalanan dinas atau ke luar kota', fields: ['rentang'] },
+  { id: 'tukar', nama: 'Tukar Shift', grup: 'umum', ikon: 'repeat', desk: 'Tukar jadwal dengan rekan satu tim', fields: ['tanggal'] },
+  { id: 'shift', nama: 'Ganti Shift', grup: 'umum', ikon: 'calendar', desk: 'Pindah ke jadwal shift lain', fields: ['rentang'] },
+  { id: 'koreksi', nama: 'Koreksi Absen', grup: 'umum', ikon: 'edit-3', desk: 'Perbaiki jam absen yang keliru', hrOnly: true, fields: ['tanggal', 'jam'] },
+  { id: 'klaim', nama: 'Klaim Reimbursement', grup: 'umum', ikon: 'credit-card', desk: 'Biaya transport, kesehatan, atau dinas', hrOnly: true, lampiranWajib: true, fields: ['tanggal'] },
+  { id: 'skk', nama: 'Surat Keterangan Kerja', grup: 'umum', ikon: 'file-text', desk: 'Untuk bank, visa, atau keperluan lain', hrOnly: true, fields: [] },
+  { id: 'data', nama: 'Ubah Data Pribadi', grup: 'umum', ikon: 'user', desk: 'Alamat, rekening, kontak darurat', hrOnly: true, fields: ['dataPribadi'] },
+  { id: 'lembur', nama: 'Pengajuan Lembur', grup: 'lembur', ikon: 'briefcase', desk: 'Lembur terencana', hrOnly: true, fields: ['tanggal', 'jam'] },
+];
+
 /* ------------------------- Nilai awal untuk store ------------------------- */
 
 export const masterKosong = () => ({
   perusahaan: '', lokasi: [], shifts: [], jadwalMingguan: [null, null, null, null, null, null, null],
   hariLibur: [], aturanLembur: { minMenit: 30 },
   aturanAbsen: { wajibSelfie: true, tolakLokasiPalsu: true, toleransiMenit: 10 },
-  approvalLevels: [], kuotaCuti: { total: 0 }, kebijakan: [],
-  kontakHR: { email: '', telepon: '', jam: '' }, jenisPengajuan: [],
+  approvalLevels: ['Atasan 1', 'Atasan 2', 'HRD'], kuotaCuti: { total: 12 }, kebijakan: [],
+  kontakHR: { email: '', telepon: '', jam: '' }, jenisPengajuan: JENIS_PENGAJUAN,
 });
 export const dataSayaKosong = () => ({
   pendingSync: 0, today: null, history: [], requests: [], dokumen: [], kuota: { total: 0, sisa: 0 }, masalah: [],
@@ -181,7 +206,7 @@ const real = {
   resetPassword: (token, new_password) =>
     request('/auth/password/reset', { method: 'POST', auth: false, body: { token, new_password } }),
 
-  /* ---------- Master (UI tetap dari mock; lokasi & aturan absen dari server) ---------- */
+  /* ---------- Master (daftar jenis pengajuan & alur dari konfigurasi lokal; lokasi & aturan absen dari server) ---------- */
   async master() {
     const base = masterKosong();
     try {
