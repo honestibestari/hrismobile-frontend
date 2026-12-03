@@ -8,7 +8,7 @@ const IKON = { ok: 'check-circle', warn: 'shield', bad: 'x-circle', info: 'bell'
 export default function NotifScreen({ navigation }) {
   const { notifs, readNotif } = useApp();
   function buka(n) {
-    if (!n.read) readNotif(n.id);
+    if (!n.read) readNotif(n.id).catch(() => {});
     if (n.aksi) navigation.navigate(n.aksi.nama, n.aksi.params);
   }
   return (

@@ -12,13 +12,14 @@ export async function ambilFoto(kamera, updateProfile) {
   if (!izin.granted) return Alert.alert('Izin diperlukan', 'Aktifkan izin di pengaturan perangkat.');
   const opt = { allowsEditing: true, aspect: [1, 1], quality: 0.6 };
   const r = await tanpaKunci(() => (kamera ? ImagePicker.launchCameraAsync(opt) : ImagePicker.launchImageLibraryAsync(opt)));
-  if (!r.canceled) updateProfile({ foto: r.assets[0].uri });
+  if (r.canceled) return;
+  try { await updateProfile({ foto: r.assets[0].uri }); } catch (e) { Alert.alert('Gagal', e.message || 'Foto tidak dapat disimpan.'); }
 }
 export function pilihFoto(updateProfile) {
   Alert.alert('Foto profil', undefined, [
     { text: 'Kamera', onPress: () => ambilFoto(true, updateProfile) },
     { text: 'Galeri', onPress: () => ambilFoto(false, updateProfile) },
-    { text: 'Hapus foto', style: 'destructive', onPress: () => updateProfile({ foto: null }) },
+    { text: 'Hapus foto', style: 'destructive', onPress: () => updateProfile({ foto: null }).catch((e) => Alert.alert('Gagal', e.message)) },
     { text: 'Batal', style: 'cancel' },
   ]);
 }
@@ -36,7 +37,7 @@ function FotoSheet({ visible, onClose, foto, updateProfile }) {
           <View style={{ paddingHorizontal: 16 }}>
             <ListItem icon="camera" title="Ambil foto" sub="Buka kamera" right={null} onPress={aksi(() => ambilFoto(true, updateProfile))} />
             <ListItem icon="image" title="Pilih dari galeri" sub="Pilih foto yang sudah ada" right={null} last={!foto} onPress={aksi(() => ambilFoto(false, updateProfile))} />
-            {foto ? <ListItem last icon="trash-2" title="Hapus foto" sub="Kembali ke inisial" right={null} onPress={aksi(() => updateProfile({ foto: null }))} /> : null}
+            {foto ? <ListItem last icon="trash-2" title="Hapus foto" sub="Kembali ke inisial" right={null} onPress={aksi(() => updateProfile({ foto: null }).catch((e) => Alert.alert('Gagal', e.message)))} /> : null}
           </View>
           <Btn variant="outline" title="Batal" style={{ marginTop: 12 }} onPress={onClose} />
         </View>
@@ -63,7 +64,7 @@ export default function ProfilScreen({ navigation }) {
     ['briefcase', 'Departemen', user.departemen],
     ['user', 'Atasan 1', user.atasan1],
     ['users', 'Atasan 2', user.atasan2],
-    ['map-pin', 'Lokasi kerja', master.lokasi[0].nama],
+    ['map-pin', 'Lokasi kerja', master.lokasi[0] && master.lokasi[0].nama],
   ].filter((x) => x[2]);
 
   return (
@@ -78,7 +79,7 @@ export default function ProfilScreen({ navigation }) {
           </View>
         </Tap>
         <Text style={{ fontFamily: F.sansB, fontSize: 20, color: '#fff' }}>{user.nama}</Text>
-        <Text style={{ fontFamily: F.sans, fontSize: 13, color: C.pale, textAlign: 'center', lineHeight: 18 }}>{user.jabatan}{'\n'}ID {user.id} · {user.departemen}</Text>
+        <Text style={{ fontFamily: F.sans, fontSize: 13, color: C.pale, textAlign: 'center', lineHeight: 18 }}>{user.jabatan || ''}{'\n'}ID {user.id}{user.departemen ? ` · ${user.departemen}` : ''}</Text>
       </Hero>
 
       <View style={{ paddingHorizontal: 20, marginTop: -30, gap: 16 }}>
@@ -103,7 +104,7 @@ export default function ProfilScreen({ navigation }) {
         <Card style={{ paddingVertical: 2 }}>
           <ListItem icon="lock" title="Ubah PIN" sub="Ganti PIN 4 digit" onPress={() => navigation.navigate('UbahPin')} />
           <ListItem icon="key" title="Ubah password" sub="Ganti password akun" onPress={() => navigation.navigate('GantiPassword')} />
-          <ListItem icon="bell" title="Notifikasi" sub={notif ? 'Aktif' : 'Nonaktif'} right={<Sw value={notif} onValueChange={(v) => updateProfile({ notifOn: v })} />} />
+          <ListItem icon="bell" title="Notifikasi" sub={notif ? 'Aktif' : 'Nonaktif'} right={<Sw value={notif} onValueChange={(v) => updateProfile({ notifOn: v }).catch((e) => Alert.alert('Gagal', e.message))} />} />
           <ListItem last icon="help-circle" title="Bantuan & kebijakan" sub="Hubungi HR" onPress={() => navigation.navigate('Info', { type: 'hubungi' })} />
         </Card>
 

@@ -1,17 +1,18 @@
-import React, { useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useState } from 'react';
 import { ScrollView, View, Text } from 'react-native';
 import * as Location from 'expo-location';
+import { useFocusEffect } from '@react-navigation/native';
 import { Feather } from '@expo/vector-icons';
-import { Hero, Body, LightBar, Logo, Avatar, BellBtn, Card, Tap, Btn, MenuGrid, StatRow, Times, Pill, SectionHead, Mut, T, initial } from '../ui';
+import { Hero, Body, LightBar, Logo, Avatar, BellBtn, Card, Tap, Btn, MenuGrid, StatRow, Times, Pill, SectionHead, Mut, T, GalatMuat, initial } from '../ui';
 import { C, F } from '../theme';
 import { useApp, tanpaKunci } from '../store';
-import { shiftOf } from '../api';
-import { hhmm, hari, tglPanjang, durasi, jarak, sapaan, ymd } from '../util';
+import { hhmm, hari, tglPanjang, durasi, jarak, sapaan, ymd, shiftOf } from '../util';
 
 function useArea(master) {
   const [a, setA] = useState(null);
+  const kunci = JSON.stringify(master ? master.lokasi : []); // master dibuat ulang tiap refresh; cek lokasi hanya bila daftar lokasi berubah
   useEffect(() => {
-    if (!master) return;
+    if (!master || !master.lokasi.length) return;
     (async () => {
       try {
         // dialog izin membuat app sempat inactive/background: jangan kunci PIN
@@ -22,7 +23,7 @@ function useArea(master) {
         setA(sisa <= 0 ? 'in' : 'out');
       } catch (e) { /* lokasi tidak tersedia */ }
     })();
-  }, [master]);
+  }, [kunci]); // eslint-disable-line react-hooks/exhaustive-deps
   return a;
 }
 
@@ -66,9 +67,10 @@ function Minggu({ now, history, master }) {
 }
 
 export default function HomeScreen({ navigation }) {
-  const { user, master, data, unread } = useApp();
+  const { user, master, data, unread, error, refresh } = useApp();
   const [now, setNow] = useState(new Date());
   const area = useArea(master);
+  useFocusEffect(useCallback(() => { refresh().catch(() => {}); }, [refresh])); // data terbaru setiap Beranda dibuka
   useEffect(() => { const t = setInterval(() => setNow(new Date()), 10000); return () => clearInterval(t); }, []);
   if (!master || !data) return <View style={{ flex: 1, backgroundColor: C.paper }} />;
 
@@ -86,7 +88,7 @@ export default function HomeScreen({ navigation }) {
     { icon: 'file-text', label: 'Pengajuan', onPress: () => navigation.navigate('Pengajuan') },
     { icon: 'grid', label: 'Lainnya', onPress: () => info('lainnya') },
   ];
-  const lokasi = state === 'libur' ? null : area === 'out' ? ['Di luar area kantor', C.clay, 'alert-circle'] : ['Di area kantor', C.ok, 'map-pin'];
+  const lokasi = state === 'libur' || !master.lokasi.length ? null : area === 'out' ? ['Di luar area kantor', C.clay, 'alert-circle'] : ['Di area kantor', C.ok, 'map-pin'];
   const lembur = data.history.reduce((s, x) => s + (x.lembur || 0), 0);
   const hadirBulan = data.history.filter((x) => x.status === 'HADIR' || x.status === 'TERLAMBAT').length;
 
@@ -114,6 +116,7 @@ export default function HomeScreen({ navigation }) {
       </Hero>
 
       <Body up>
+        <GalatMuat pesan={error} onUlang={() => refresh().catch(() => {})} />
         {/* Kartu absen: pusat layar */}
         <Card raised style={{ gap: 14, padding: 18 }}>
           <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', gap: 8 }}>
@@ -124,7 +127,7 @@ export default function HomeScreen({ navigation }) {
             <Text style={{ fontFamily: F.sansB, fontSize: 44, lineHeight: 50, letterSpacing: -1, color: C.ink }}>{hhmm(now)}</Text>
             <Text style={{ fontFamily: F.sansS, fontSize: 14, color: C.mut }}>WIB</Text>
           </View>
-          <Mut style={{ fontFamily: F.sansS, marginTop: -6 }}>{shift ? `${shift.nama} · ${shift.mulai} – ${shift.selesai}` : 'Hari libur · tidak ada jadwal kerja'}</Mut>
+          <Mut style={{ fontFamily: F.sansS, marginTop: -6 }}>{shift ? `${shift.nama} · ${shift.mulai} – ${shift.selesai}` : master.shifts.length ? 'Hari libur · tidak ada jadwal kerja' : 'Jadwal kerja belum diatur'}</Mut>
           {t ? <Times masuk={t.in} pulang={t.out} /> : null}
           {state === 'belum' && <Btn title="Absen masuk" onPress={() => navigation.navigate('Absen', { mode: 'masuk' })} style={{ minHeight: 54 }} />}
           {state === 'masuk' && <Btn title="Absen pulang" onPress={() => navigation.navigate('Absen', { mode: 'keluar' })} style={{ minHeight: 54 }} />}

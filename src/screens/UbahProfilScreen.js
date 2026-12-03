@@ -10,6 +10,12 @@ export default function UbahProfilScreen({ navigation }) {
   const { user, updateProfile } = useApp();
   const [telepon, setTelepon] = useState(user.telepon || '');
   const [email, setEmail] = useState(user.email);
+  const [busy, setBusy] = useState(false);
+  async function simpan() {
+    setBusy(true);
+    try { await updateProfile({ telepon, email }); Alert.alert('Tersimpan', 'Profil diperbarui.'); navigation.goBack(); }
+    catch (e) { setBusy(false); Alert.alert('Gagal', e.message || 'Profil tidak dapat disimpan.'); }
+  }
   return (
     <Screen>
       <Header title="Ubah profil" onBack={() => navigation.goBack()} />
@@ -28,7 +34,7 @@ export default function UbahProfilScreen({ navigation }) {
         <Field label="Email" value={email} onChangeText={setEmail} autoCapitalize="none" keyboardType="email-address" />
       </Card>
       <Mut>Jabatan, departemen, dan atasan dikelola oleh HR.</Mut>
-      <Btn title="Simpan perubahan" onPress={() => { updateProfile({ telepon, email }); Alert.alert('Tersimpan', 'Profil diperbarui.'); navigation.goBack(); }} />
+      <Btn title={busy ? 'Menyimpan…' : 'Simpan perubahan'} onPress={simpan} disabled={busy} />
     </Screen>
   );
 }

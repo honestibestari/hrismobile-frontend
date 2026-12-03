@@ -20,7 +20,7 @@ export default function HRPersetujuanScreen({ navigation }) {
       ) : (
         <Card style={{ paddingVertical: 2 }}>
           {list.map((r, i) => (
-            <ListItem key={r.id} last={i === list.length - 1} avatar={<Avatar text={r.nama[0].toUpperCase()} size={40} />} title={r.nama} sub={`${r.jenisNama} · ${ringkasTanggal(r)}`}
+            <ListItem key={r.id} last={i === list.length - 1} avatar={<Avatar text={(r.nama || '?')[0].toUpperCase()} size={40} />} title={r.nama} sub={`${r.jenisNama} · ${ringkasTanggal(r)}`}
               right={tab === 'riwayat' ? <Status s={r.status} /> : undefined} onPress={() => navigation.navigate('HRDetail', { id: r.id })} />
           ))}
         </Card>

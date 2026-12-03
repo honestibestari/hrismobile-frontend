@@ -1,12 +1,12 @@
 import React from 'react';
 import { Alert, View, Text } from 'react-native';
-import * as Sharing from 'expo-sharing';
 import { Feather } from '@expo/vector-icons';
 import { Screen, Header, Card, ListItem, Avatar, Btn, Empty, Mut, Tap, SectionHead, useToast, initial } from '../ui';
 import { C, F } from '../theme';
 import { useApp } from '../store';
 import { tgl, bulanPanjang } from '../util';
 import { dokumenOf, ukuranFile } from '../hrData';
+import { bukaBerkas } from '../berkas';
 
 const META = {
   slip: { judul: 'Slip gaji', ikon: 'file-text', unggah: 'Unggah slip gaji', kosong: 'Belum ada slip gaji' },
@@ -59,10 +59,7 @@ function DaftarDokumen({ navigation, jenis, id, hr, m }) {
   const docs = dokumenOf(e, jenis);
 
   async function buka(d) {
-    try {
-      if (await Sharing.isAvailableAsync()) await Sharing.shareAsync(d.uri, { mimeType: d.mime, dialogTitle: d.nama });
-      else toast('Berkas tidak bisa dibuka di perangkat ini');
-    } catch (er) { toast('Berkas tidak dapat dibuka'); }
+    try { await bukaBerkas(d); } catch (er) { toast(er.message || 'Berkas tidak dapat dibuka'); }
   }
 
   function hapus(d) {

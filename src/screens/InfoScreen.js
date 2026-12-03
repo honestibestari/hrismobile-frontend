@@ -3,7 +3,8 @@ import { View, Text } from 'react-native';
 import { Screen, Header, Card, Bar, Badge, ListItem, Avatar, Empty, Mut, T, initial } from '../ui';
 import { C, F } from '../theme';
 import { useApp } from '../store';
-import { tgl, durasi, sisaHari } from '../util';
+import { tgl, durasi, sisaHari, ymd, bulanPanjang } from '../util';
+import { dokumenOf } from '../hrData';
 
 const JUDUL = {
   kuota: 'Kuota cuti', lainnya: 'Lainnya', hubungi: 'Hubungi HR', 'hr-kuota': 'Kuota cuti', 'hr-kontrak': 'Kontrak karyawan',
@@ -20,6 +21,8 @@ export default function InfoScreen({ route, navigation }) {
   const { master, data, hr } = useApp();
   const emp = (hr?.employees || []).filter((e) => e.role === 'employee');
   let body = null;
+  const perluHr = String(type).startsWith('hr-');
+  if (!data || (perluHr && !hr)) return <Screen><Header title={JUDUL[type]} onBack={() => navigation.goBack()} /></Screen>;
 
   if (type === 'kuota') {
     const cuti = data.requests.filter((r) => r.jenisId === 'cuti');
@@ -30,7 +33,7 @@ export default function InfoScreen({ route, navigation }) {
             <Mut>Sisa kuota cuti tahunan</Mut>
             <Text style={{ fontFamily: F.sansB, fontSize: 14, color: C.ink }}>{data.kuota.sisa} dari {data.kuota.total} hari</Text>
           </View>
-          <Bar pct={(data.kuota.sisa / data.kuota.total) * 100} />
+          <Bar pct={data.kuota.total ? (data.kuota.sisa / data.kuota.total) * 100 : 0} />
         </Card>
         {cuti.length > 0 && (
           <>
@@ -60,16 +63,16 @@ export default function InfoScreen({ route, navigation }) {
       </Lst>
     );
   } else if (type === 'hr-kuota') {
-    body = (
+    body = emp.length === 0 ? <Empty icon="user" title="Belum ada karyawan" /> : (
       <Lst>{emp.map((e, i) => {
         const pakai = hr.requests.filter((r) => r.userId === e.id && r.jenisId === 'cuti' && r.status === 'approved').reduce((s, r) => s + (r.data.hari || 0), 0);
-        const sisa = master.kuotaCuti.total - pakai;
-        return <ListItem key={e.id} last={i === emp.length - 1} avatar={<Av nama={e.nama} />} title={e.nama} sub={e.departemen} right={<T b style={{ fontSize: 13 }}>{sisa} / {master.kuotaCuti.total} hari</T>} />;
+        const total = e.kuotaCuti != null ? e.kuotaCuti : master.kuotaCuti.total;
+        return <ListItem key={e.id} last={i === emp.length - 1} avatar={<Av nama={e.nama} />} title={e.nama} sub={e.departemen} right={<T b style={{ fontSize: 13 }}>{total - pakai} / {total} hari</T>} />;
       })}</Lst>
     );
   } else if (type === 'hr-kontrak') {
     const urut = [...emp].sort((a, b) => (a.kontrakSampai || '').localeCompare(b.kontrakSampai || ''));
-    body = (
+    body = urut.length === 0 ? <Empty icon="user" title="Belum ada karyawan" /> : (
       <Lst>{urut.map((e, i) => {
         const s = sisaHari(e.kontrakSampai);
         const warn = s != null && s <= 60;
@@ -77,7 +80,7 @@ export default function InfoScreen({ route, navigation }) {
       })}</Lst>
     );
   } else if (type === 'hr-rekap') {
-    const t = new Date().toISOString().slice(0, 10);
+    const t = ymd(new Date());
     const rows = (hr.attendance || []).filter((a) => a.date === t);
     body = rows.length === 0 ? <Empty icon="clipboard" title="Belum ada absensi hari ini" /> : (
       <Lst>{rows.map((a, i) => {
@@ -86,9 +89,14 @@ export default function InfoScreen({ route, navigation }) {
       })}</Lst>
     );
   } else if (type === 'hr-shift') {
-    body = <Lst>{master.shifts.map((s, i, a) => <ListItem key={s.id} last={i === a.length - 1} icon="clock" title={s.nama} sub="Pola shift" right={<T b style={{ fontSize: 13 }}>{s.mulai} – {s.selesai}</T>} />)}</Lst>;
+    body = master.shifts.length === 0 ? <Empty icon="clock" title="Belum ada shift" /> : <Lst>{master.shifts.map((s, i, a) => <ListItem key={s.id} last={i === a.length - 1} icon="clock" title={s.nama} sub="Pola shift" right={<T b style={{ fontSize: 13 }}>{s.mulai} – {s.selesai}</T>} />)}</Lst>;
   } else if (type === 'hr-slip') {
-    body = <Lst>{emp.map((e, i) => <ListItem key={e.id} last={i === emp.length - 1} avatar={<Av nama={e.nama} />} title={e.nama} sub="Slip terakhir: September 2026" right={<Badge label="Unggah" color={C.blue} />} />)}</Lst>;
+    body = emp.length === 0 ? <Empty icon="user" title="Belum ada karyawan" /> : (
+      <Lst>{emp.map((e, i) => {
+        const terakhir = dokumenOf(e, 'slip')[0];
+        return <ListItem key={e.id} last={i === emp.length - 1} avatar={<Av nama={e.nama} />} title={e.nama} sub={terakhir ? `Slip terakhir: ${bulanPanjang(terakhir.periode)}` : 'Belum ada slip gaji'} right={<Badge label="Unggah" color={C.blue} />} onPress={() => navigation.navigate('HRDokumen', { jenis: 'slip', id: e.id })} />;
+      })}</Lst>
+    );
   }
 
   return (

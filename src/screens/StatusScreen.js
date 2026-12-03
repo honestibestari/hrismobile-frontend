@@ -10,7 +10,7 @@ export default function StatusScreen({ navigation }) {
       <Header title="Status pengajuan" onBack={() => navigation.goBack()} />
       {data.requests.length === 0 && <Empty icon="file-text" title="Tidak ada pengajuan" sub="Pengajuan yang Anda buat akan tampil di sini." />}
       {data.requests.map((r) => (
-        <ReqCard key={r.id} r={r} onCancel={() => Alert.alert('Batalkan pengajuan?', r.jenisNama, [{ text: 'Tidak' }, { text: 'Batalkan', style: 'destructive', onPress: () => cancel(r.id) }])} />
+        <ReqCard key={r.id} r={r} onCancel={() => Alert.alert('Batalkan pengajuan?', r.jenisNama, [{ text: 'Tidak' }, { text: 'Batalkan', style: 'destructive', onPress: () => cancel(r.id).catch((e) => Alert.alert('Gagal', e.message)) }])} />
       ))}
     </Screen>
   );

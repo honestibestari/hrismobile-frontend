@@ -23,13 +23,15 @@ export default function HRDetailScreen({ route, navigation }) {
   async function putuskan(ok) {
     if (!ok && !note.trim()) return Alert.alert('Catatan wajib', 'Isi catatan untuk karyawan saat menolak.');
     setBusy(true);
-    try { await decide(r.id, ok, note.trim()); navigation.goBack(); } finally { setBusy(false); }
+    try { await decide(r.id, ok, note.trim()); navigation.goBack(); }
+    catch (e) { Alert.alert('Gagal', e.message || 'Keputusan tidak dapat disimpan. Coba lagi.'); }
+    finally { setBusy(false); }
   }
   return (
     <Screen>
       <Header title="Detail pengajuan" onBack={() => navigation.goBack()} />
       <Card style={{ flexDirection: 'row', alignItems: 'center', gap: 12 }}>
-        <Avatar text={r.nama[0].toUpperCase()} size={40} />
+        <Avatar text={(r.nama || '?')[0].toUpperCase()} size={40} />
         <View style={{ flex: 1 }}>
           <Text style={{ fontFamily: F.sansB, fontSize: 14, color: C.ink }}>{r.nama}</Text>
           <Mut>{r.jenisNama}</Mut>

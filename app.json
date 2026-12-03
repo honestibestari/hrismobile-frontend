@@ -7,9 +7,12 @@
     "icon": "./assets/icon.png",
     "userInterfaceStyle": "light",
     "ios": {
-      "supportsTablet": true
+      "supportsTablet": true,
+      "bundleIdentifier": "com.hrismobile.hris"
     },
     "android": {
+      "package": "com.hrismobile.hris",
+      "versionCode": 1,
       "adaptiveIcon": {
         "backgroundColor": "#E6F4FE",
         "foregroundImage": "./assets/android-icon-foreground.png",
@@ -24,7 +27,13 @@
       "expo-status-bar",
       "expo-font",
       "@react-native-community/datetimepicker",
-      "expo-sharing"
-    ]
+      "expo-sharing",
+      "expo-secure-store"
+    ],
+    "extra": {
+      "eas": {
+        "projectId": "a943c5c6-f127-46b9-9da5-2a5bb693bc56"
+      }
+    }
   }
 }

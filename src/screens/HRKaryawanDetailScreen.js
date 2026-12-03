@@ -38,7 +38,7 @@ export default function HRKaryawanDetailScreen({ navigation, route }) {
       nama: e.nama, jabatan: s(e.jabatan), departemen: s(e.departemen), email: s(e.email), telepon: s(e.telepon),
       shiftId: s(e.shiftId), atasan1: s(e.atasan1), atasan2: s(e.atasan2),
       kontrakSampai: s(e.kontrakSampai), kuotaCuti: String(total),
-      alamat: s(e.alamat), rekening: s(e.rekening || (e.gaji && e.gaji.bank)), kontakDarurat: s(e.kontakDarurat),
+      alamat: s(e.alamat), rekening: s(e.rekening), kontakDarurat: s(e.kontakDarurat),
     });
     setEdit(true);
   };
@@ -73,7 +73,7 @@ export default function HRKaryawanDetailScreen({ navigation, route }) {
 
   const pribadi = [
     ['Alamat', e.alamat], ['Nomor telepon', e.telepon], ['Email', e.email],
-    ['Rekening', e.rekening || (e.gaji && e.gaji.bank)], ['Kontak darurat', e.kontakDarurat],
+    ['Rekening', e.rekening], ['Kontak darurat', e.kontakDarurat],
   ];
 
   return (

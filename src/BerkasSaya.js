@@ -1,10 +1,10 @@
 import React, { useCallback } from 'react';
 import { useFocusEffect } from '@react-navigation/native';
-import * as Sharing from 'expo-sharing';
 import { Card, ListItem, Mut, SectionHead, useToast } from './ui';
 import { useApp } from './store';
 import { tgl, bulanPanjang } from './util';
 import { dokumenOf, ukuranFile } from './hrData';
+import { bukaBerkas } from './berkas';
 
 const META = {
   kontrak: { judul: 'Dokumen kontrak kerja', ikon: 'briefcase', kosong: 'Belum ada dokumen kontrak dari HR.' },
@@ -24,10 +24,7 @@ export default function BerkasSaya({ jenis = 'kontrak' }) {
   const docs = dokumenOf({ dokumen: (data && data.dokumen) || [] }, jenis);
 
   async function buka(d) {
-    try {
-      if (await Sharing.isAvailableAsync()) await Sharing.shareAsync(d.uri, { mimeType: d.mime, dialogTitle: d.nama });
-      else toast('Berkas tidak bisa dibuka di perangkat ini');
-    } catch (e) { toast('Berkas tidak dapat dibuka'); }
+    try { await bukaBerkas(d); } catch (e) { toast(e.message || 'Berkas tidak dapat dibuka'); }
   }
 
   return (

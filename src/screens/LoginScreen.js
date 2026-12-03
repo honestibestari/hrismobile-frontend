@@ -41,7 +41,7 @@ export default function LoginScreen() {
 
           <View style={{ backgroundColor: C.white, borderTopLeftRadius: 28, borderTopRightRadius: 28, paddingHorizontal: 24, paddingTop: 28, paddingBottom: 28 + bottom, gap: 16 }}>
             <Text style={{ fontFamily: F.sansB, fontSize: 20, color: C.ink }}>Masuk</Text>
-            <Field label="Email" icon="mail" value={email} onChangeText={setEmail} placeholder="nama@perusahaan.id"
+            <Field label="Email" icon="mail" value={email} onChangeText={setEmail} placeholder="nama@email.com"
               autoCapitalize="none" autoCorrect={false} keyboardType="email-address" editable={!busy} />
             <Field label="Kata sandi" icon="lock" value={pw} onChangeText={setPw} placeholder="Masukkan kata sandi"
               secureTextEntry={!lihat} autoCapitalize="none" editable={!busy} onSubmitEditing={masuk} returnKeyType="go"
@@ -58,7 +58,6 @@ export default function LoginScreen() {
             ) : null}
             <Btn title={busy ? 'Memproses…' : 'Masuk'} onPress={masuk} disabled={busy} style={{ minHeight: 52 }} />
             <Mut style={{ textAlign: 'center' }}>Lupa kata sandi? Hubungi HR perusahaan.</Mut>
-            {__DEV__ ? <Mut style={{ textAlign: 'center', color: C.clay }}>Mode pengembangan: pakai email dari data contoh (mis. rina@perusahaan.id atau hr@perusahaan.id), sandi bebas.</Mut> : null}
           </View>
         </ScrollView>
       </KeyboardAvoidingView>

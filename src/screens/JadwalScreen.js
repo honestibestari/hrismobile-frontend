@@ -3,8 +3,7 @@ import { View, Text } from 'react-native';
 import { Screen, Header, Card, Btn, Row, Mut } from '../ui';
 import { C, F } from '../theme';
 import { useApp } from '../store';
-import { shiftOf } from '../api';
-import { hari } from '../util';
+import { hari, shiftOf } from '../util';
 
 export default function JadwalScreen({ navigation }) {
   const { master } = useApp();

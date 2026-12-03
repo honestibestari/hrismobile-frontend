@@ -358,15 +358,28 @@ export function ReqCard({ r, onCancel }) {
 
 // Daftar jenis (cuti / izin / pengajuan / absen): ikon, nama, keterangan + tanda "Cukup persetujuan HR"
 export function JenisList({ items, kuota, onPick, awal }) {
+  if (!items.length && !awal) return <Empty icon="file-text" title="Belum ada jenis tersedia" sub="Daftar ini akan muncul setelah HR mengaturnya." />;
   return (
     <Card style={{ paddingVertical: 2 }}>
       {awal}
       {items.map((j, i) => (
         <ListItem key={j.id} last={i === items.length - 1} icon={j.ikon} title={j.nama}
-          sub={<>{j.desk.replace('{sisa}', kuota?.sisa).replace('{total}', kuota?.total)}{j.hrOnly ? <Text style={{ color: C.ok, fontFamily: F.sansS }}> · Cukup persetujuan HR</Text> : null}</>}
+          sub={<>{(j.desk || '').replace('{sisa}', kuota ? kuota.sisa : '').replace('{total}', kuota ? kuota.total : '')}{j.hrOnly ? <Text style={{ color: C.ok, fontFamily: F.sansS }}> · Cukup persetujuan HR</Text> : null}</>}
           onPress={() => onPick(j)} />
       ))}
     </Card>
+  );
+}
+
+// Banner saat data gagal dimuat dari backend (ketuk untuk mencoba lagi)
+export function GalatMuat({ pesan, onUlang }) {
+  if (!pesan) return null;
+  return (
+    <Tap onPress={onUlang} style={{ flexDirection: 'row', alignItems: 'center', gap: 10, padding: 12, borderRadius: R.md, backgroundColor: '#FBE9E5' }}>
+      <Feather name="wifi-off" size={16} color={C.bad} />
+      <Text style={{ flex: 1, fontFamily: F.sansS, fontSize: 12.5, color: C.bad }}>{pesan}</Text>
+      <Text style={{ fontFamily: F.sansB, fontSize: 12.5, color: C.bad }}>Coba lagi</Text>
+    </Tap>
   );
 }
 

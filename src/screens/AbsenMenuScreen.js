@@ -3,6 +3,7 @@ import { View, Text } from 'react-native';
 import { Screen, Header, Mut, Card, Badge, ListItem, JenisList } from '../ui';
 import { C, F } from '../theme';
 import { useApp } from '../store';
+import { shiftOf } from '../util';
 
 const Waktu = ({ label, v, second }) => (
   <View style={[{ flex: 1 }, second && { borderLeftWidth: 1, borderLeftColor: C.line, paddingLeft: 16 }]}>
@@ -15,7 +16,7 @@ const Waktu = ({ label, v, second }) => (
 export default function AbsenMenuScreen({ navigation }) {
   const { master, data } = useApp();
   const t = data.today;
-  const sh = master.shifts[0];
+  const sh = shiftOf(master, new Date());
   const items = master.jenisPengajuan.filter((j) => j.grup === 'absen');
   const badge = t ? (t.status === 'HADIR' ? <Badge label="Hadir" color={C.ok} /> : <Badge label="Terlambat" color={C.clay} />) : <Badge label="Belum absen" color={C.mut} bg={C.line} />;
   return (
@@ -30,7 +31,7 @@ export default function AbsenMenuScreen({ navigation }) {
           <Waktu label="Jam masuk" v={t?.in} />
           <Waktu label="Jam pulang" v={t?.out} second />
         </View>
-        <Mut>Jam kerja {sh.mulai} – {sh.selesai} · toleransi {master.aturanAbsen.toleransiMenit} menit</Mut>
+        <Mut>{sh ? `Jam kerja ${sh.mulai} – ${sh.selesai} · toleransi ${master.aturanAbsen.toleransiMenit} menit` : 'Tidak ada jadwal kerja hari ini'}</Mut>
       </Card>
       <JenisList items={items} onPick={(j) => navigation.navigate('FormPengajuan', { jenis: j.id })}
         awal={<ListItem icon="clock" title="Absen Masuk / Pulang" sub="Selfie dan lokasi di area kantor" onPress={() => navigation.navigate('Absen', { mode: t && !t.out ? 'keluar' : 'masuk' })} />} />

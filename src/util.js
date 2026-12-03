@@ -51,14 +51,10 @@ export const sisaHari = (k) => (k ? Math.ceil((new Date(k + 'T00:00:00') - new D
 export const bulanIni = () => new Date().toLocaleString('id-ID', { month: 'long', year: 'numeric' });
 
 export const rupiah = (n) => 'Rp ' + String(Math.round(n)).replace(/\B(?=(\d{3})+(?!\d))/g, '.');
-// Rincian slip gaji per bulan dari data gaji karyawan (contoh perhitungan)
-export function slipDari(emp, ym) {
-  const g = emp && emp.gaji; if (!g) return null;
-  const jamLembur = Number(ym.split('-')[1]) % 3;
-  const pendapatan = [['Gaji pokok', g.pokok], ['Tunjangan transport', g.transport], ['Tunjangan makan', g.makan]];
-  if (jamLembur) pendapatan.push([`Lembur (${jamLembur} jam)`, jamLembur * g.tarifLembur]);
-  const bruto = pendapatan.reduce((s, x) => s + x[1], 0);
-  const potongan = [['BPJS Kesehatan (1%)', g.pokok * 0.01], ['BPJS JHT (2%)', g.pokok * 0.02], ['BPJS JP (1%)', g.pokok * 0.01], ['PPh 21', Math.round((bruto * 0.015) / 1000) * 1000]];
-  const totalPotongan = potongan.reduce((s, x) => s + x[1], 0);
-  return { pendapatan, potongan, bruto, totalPotongan, bersih: bruto - totalPotongan };
-}
+
+// Shift yang berlaku pada tanggal tertentu (null = libur / belum ada jadwal)
+export const shiftOf = (master, date) => {
+  if (master.hariLibur.includes(ymd(date))) return null;
+  const id = master.jadwalMingguan[date.getDay()];
+  return master.shifts.find((s) => s.id === id) || null;
+};

@@ -1,6 +1,6 @@
 import React, { createContext, useCallback, useContext, useEffect, useRef, useState } from 'react';
 import AsyncStorage from '@react-native-async-storage/async-storage';
-import { api } from './api';
+import { api, masterKosong, dataSayaKosong, hrKosong } from './api';
 
 const Ctx = createContext(null);
 const SK = 'hris.session.v1';
@@ -13,25 +13,40 @@ export async function tanpaKunci(fn) {
   try { return await fn(); } finally { setTimeout(() => { bypass = false; }, 1500); }
 }
 
+const awal = () => ({ ready: false, user: null, pin: null, unlocked: false, master: masterKosong(), data: null, hr: null, notifs: [], error: null });
+
 export function AppProvider({ children }) {
-  const [s, setS] = useState({ ready: false, user: null, pin: null, unlocked: false, master: null, data: null, hr: null, notifs: [] });
+  const [s, setS] = useState(awal);
   const ref = useRef(s); ref.current = s;
   const patch = useCallback((p) => setS((x) => ({ ...x, ...p })), []);
 
+  // Muat ulang semua data dari backend. Bila gagal: layar tetap tampil (kosong) dan `error` terisi.
   const refresh = useCallback(async (u) => {
     u = u || ref.current.user; if (!u) return;
-    const master = await api.master();
-    const data = await api.myData(u.id);
-    const hr = u.role === 'hr' ? await api.hrData() : null;
-    const notifs = await api.notifs(u);
-    patch({ master, data, hr, notifs });
+    try {
+      const [master, data, hr, notifs] = await Promise.all([
+        api.master(), api.myData(), u.role === 'hr' ? api.hrData() : Promise.resolve(null), api.notifs(),
+      ]);
+      patch({ master, data, hr, notifs, error: null });
+    } catch (e) {
+      patch({
+        error: e.message || 'Gagal memuat data.',
+        data: ref.current.data || dataSayaKosong(),
+        hr: ref.current.hr || (u.role === 'hr' ? hrKosong() : null),
+      });
+      throw e;
+    }
   }, [patch]);
 
   useEffect(() => {
+    api.onUnauthorized(() => patch({ ...awal(), ready: true })); // sesi habis di server → kembali ke login
     (async () => {
-      const raw = await AsyncStorage.getItem(SK); const ses = raw ? JSON.parse(raw) : {};
-      patch({ user: ses.user || null, pin: ses.pin || null, master: await api.master(), ready: true, unlocked: false });
-      if (ses.user) refresh(ses.user);
+      await api.init();
+      let ses = {};
+      try { const raw = await AsyncStorage.getItem(SK); ses = raw ? JSON.parse(raw) : {}; } catch (e) { ses = {}; }
+      const masuk = !!(ses.user && api.hasToken()); // tanpa token = harus login ulang
+      patch({ user: masuk ? ses.user : null, pin: masuk ? ses.pin || null : null, ready: true, unlocked: false });
+      if (masuk) refresh(ses.user).catch(() => {});
     })();
   }, [patch, refresh]);
 
@@ -39,39 +54,46 @@ export function AppProvider({ children }) {
     if (s.ready) AsyncStorage.setItem(SK, JSON.stringify({ user: s.user, pin: s.pin }));
   }, [s.ready, s.user, s.pin]);
 
-  const run = (fn) => async (...a) => { const r = await fn(...a); await refresh(); return r; };
+  // Jalankan aksi ke backend, lalu segarkan data. Kegagalan menyegarkan tidak membatalkan aksi yang sudah sukses.
+  const run = (fn) => async (...a) => { const r = await fn(...a); try { await refresh(); } catch (e) { /* error sudah tercatat di state */ } return r; };
   const v = {
     ...s,
     unread: s.notifs.filter((n) => !n.read).length,
     refresh,
-    login: async (email, pw) => { const u = await api.login(email, pw); patch({ user: u, pin: null, unlocked: false }); await refresh(u); },
+    login: async (email, pw) => {
+      const u = await api.login(email, pw);
+      patch({ user: u, pin: null, unlocked: false, error: null });
+      try { await refresh(u); } catch (e) { /* login tetap berhasil; error tampil di Beranda */ }
+    },
     setPin: (pin) => patch({ pin, unlocked: true }),
     unlock: () => patch({ unlocked: true }),
     lock: () => { if (!bypass && ref.current.pin) patch({ unlocked: false }); },
-    logout: () => patch({ user: null, pin: null, unlocked: false, data: null, hr: null, notifs: [] }),
-    updateProfile: (p) => patch({ user: { ...ref.current.user, ...p } }),
-    clockIn: run((info) => api.clockIn(ref.current.user.id, info)),
-    clockOut: run(() => api.clockOut(ref.current.user.id)),
-    submit: run((payload) => api.submitRequest(ref.current.user, payload)),
+    logout: () => { api.logout(); patch({ ...awal(), ready: true }); },
+    updateProfile: async (p) => {
+      const u = await api.updateProfile(p);
+      patch({ user: { ...ref.current.user, ...p, ...(u || {}) } });
+    },
+    clockIn: run((info) => api.clockIn(info)),
+    clockOut: run(() => api.clockOut()),
+    submit: run((payload) => api.submitRequest(payload)),
     cancel: run((id) => api.cancelRequest(id)),
-    decide: run((id, ok, note) => api.decide(id, ok, note, ref.current.user.nama)),
+    decide: run((id, ok, note) => api.decide(id, ok, note)),
     readNotif: run((id) => api.readNotif(id)),
-    readAllNotif: run(() => api.readAllNotif(ref.current.user)),
+    readAllNotif: run(() => api.readAllNotif()),
     saveMaster: run((p) => api.saveMaster(p)),
     addEmployee: run((e) => api.addEmployee(e)),
     updateEmployee: run((id, p) => api.updateEmployee(id, p)),
-    saveShift: run((s) => api.saveShift(s)),
+    saveShift: run((sh) => api.saveShift(sh)),
     deleteShift: run((id) => api.deleteShift(id)),
     deleteEmployee: run((id) => api.deleteEmployee(id)),
     addDokumen: run((id, doc) => api.addDokumen(id, doc)),
     deleteDokumen: run((id, docId) => api.deleteDokumen(id, docId)),
-    ubahPassword: async (lama, baru) => { await api.changePassword(ref.current.user.id, lama, baru); patch({ user: { ...ref.current.user, wajibGantiPassword: false } }); },
     setAktif: run((id, aktif) => api.setAktif(id, aktif)),
     kirimUlangPassword: run((id) => api.kirimUlangPassword(id)),
     forgotPassword: (email) => api.forgotPassword(email),
     changePassword: async (lama, baru) => {
-      const u = await api.changePassword(ref.current.user.id, lama, baru);
-      patch({ user: { ...ref.current.user, ...u } }); // mustChangePassword jadi false -> navigasi lanjut ke buat PIN
+      const u = await api.changePassword(lama, baru);
+      patch({ user: { ...ref.current.user, ...u, mustChangePassword: false } }); // navigasi lanjut ke buat PIN
     },
   };
   return <Ctx.Provider value={v}>{children}</Ctx.Provider>;

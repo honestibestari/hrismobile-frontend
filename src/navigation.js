@@ -38,6 +38,7 @@ import SlipGajiScreen from './screens/SlipGajiTerkunci'; // slip gaji wajib PIN
 import NotifScreen from './screens/NotifScreen';
 import InfoScreen from './screens/InfoScreen';
 import UbahProfilScreen from './screens/UbahProfilScreen';
+import GantiPasswordScreen from './screens/GantiPasswordScreen';
 
 const Stack = createNativeStackNavigator();
 const Tab = createBottomTabNavigator();
@@ -116,6 +117,7 @@ function Utama() {
       <Stack.Screen name="Info" component={InfoScreen} />
       <Stack.Screen name="UbahProfil" component={UbahProfilScreen} />
       <Stack.Screen name="UbahPin" component={PinScreen} initialParams={{ mode: 'change' }} />
+      <Stack.Screen name="GantiPassword" component={GantiPasswordScreen} initialParams={{ mode: 'ubah' }} />
       <Stack.Screen name="HRDetail" component={HRDetailScreen} />
       <Stack.Screen name="HRKaryawanDetail" component={HRKaryawanDetailScreen} />
       <Stack.Screen name="HRKaryawanBaru" component={HRKaryawanBaruScreen} />
@@ -127,10 +129,12 @@ function Utama() {
   );
 }
 
+const Memuat = () => <View style={{ flex: 1, justifyContent: 'center', backgroundColor: C.paper }}><ActivityIndicator color={C.blue} /></View>;
+
 const theme = { ...DefaultTheme, colors: { ...DefaultTheme.colors, background: C.paper } };
 
 export default function Navigation() {
-  const { ready, user, pin, unlocked, lock } = useApp();
+  const { ready, user, pin, unlocked, lock, data } = useApp();
 
   // Kunci ulang (minta PIN) hanya saat benar-benar masuk background.
   // 'inactive' di iOS muncul saat dialog izin/kamera tampil, jangan dikunci.
@@ -149,9 +153,17 @@ export default function Navigation() {
         <Stack.Navigator screenOptions={{ headerShown: false }}>
           <Stack.Screen name="Login" component={LoginScreen} />
         </Stack.Navigator>
+      ) : user.mustChangePassword ? ( // password awal dari HR wajib diganti sebelum buat PIN
+        <Stack.Navigator screenOptions={{ headerShown: false }}>
+          <Stack.Screen name="GantiPassword" component={GantiPasswordScreen} initialParams={{ mode: 'wajib' }} />
+        </Stack.Navigator>
       ) : !pin || !unlocked ? (
         <Stack.Navigator screenOptions={{ headerShown: false }}>
           <Stack.Screen name="Pin" component={PinScreen} initialParams={{ mode: pin ? 'enter' : 'create' }} key={pin ? 'enter' : 'create'} />
+        </Stack.Navigator>
+      ) : !data ? ( // data pertama belum selesai dimuat (sukses atau gagal)
+        <Stack.Navigator screenOptions={{ headerShown: false }}>
+          <Stack.Screen name="Memuat" component={Memuat} />
         </Stack.Navigator>
       ) : <Utama />}
     </NavigationContainer>

@@ -4,7 +4,7 @@ import { Feather } from '@expo/vector-icons';
 import { Screen, Header, H1, Mut, Card, StatRow, Tabs, ListItem, Badge, IconTile, Pr, ReqCard, Empty } from '../ui';
 import { C, F } from '../theme';
 import { useApp } from '../store';
-import { durasi, hari, toMin } from '../util';
+import { durasi, hari, toMin, shiftOf } from '../util';
 import { Alert } from 'react-native';
 
 const BLN = ['Jan', 'Feb', 'Mar', 'Apr', 'Mei', 'Jun', 'Jul', 'Agu', 'Sep', 'Okt', 'Nov', 'Des'];
@@ -15,6 +15,8 @@ const nama = (st) => (st === 'HADIR' ? 'Hadir' : 'Terlambat');
 // Detail satu hari absensi (sama dengan layar "Detail absensi" di HTML)
 function DetailAbsen({ x, master, onClose }) {
   const dur = x.out ? durasi(toMin(x.out) - toMin(x.in)) : 'Berjalan';
+  const sh = x.shiftNama ? { nama: x.shiftNama, mulai: x.shiftMulai, selesai: x.shiftSelesai } : shiftOf(master, new Date(x.date + 'T00:00:00'));
+  const lok = x.lokasiNama || (master.lokasi[0] && master.lokasi[0].nama) || '—';
   return (
     <Modal visible animationType="slide" onRequestClose={onClose}>
       <Screen>
@@ -23,7 +25,7 @@ function DetailAbsen({ x, master, onClose }) {
           <IconTile icon="clock" />
           <View style={{ flex: 1 }}>
             <Text style={{ fontFamily: F.sansB, fontSize: 14, color: C.ink }}>{label(x.date)}</Text>
-            <Mut>Shift Pagi · {master.shifts[0].mulai} – {master.shifts[0].selesai}</Mut>
+            <Mut>{sh ? `${sh.nama}${sh.mulai ? ` · ${sh.mulai} – ${sh.selesai}` : ''}` : 'Tanpa jadwal shift'}</Mut>
           </View>
           <Badge label={nama(x.status)} color={warna(x.status)[0]} />
         </Card>
@@ -31,7 +33,7 @@ function DetailAbsen({ x, master, onClose }) {
           <Pr l="Jam masuk" v={x.in} />
           <Pr l="Jam pulang" v={x.out || '—'} />
           <Pr l="Durasi kerja" v={dur} />
-          <Pr l="Lokasi" v={`${master.lokasi[0].nama}${x.jarak != null ? ` · ${x.jarak} m` : ''}`} />
+          <Pr l="Lokasi" v={`${lok}${x.jarak != null ? ` · ${x.jarak} m` : ''}`} />
           <Pr l="Foto selfie" v={master.aturanAbsen.wajibSelfie ? 'Terverifikasi' : 'Tidak diwajibkan'} />
           {x.lembur ? <Pr l="Catatan" v={`Lembur ${durasi(x.lembur)}`} /> : null}
         </Card>
@@ -78,7 +80,7 @@ export default function RiwayatScreen({ route }) {
         <>
           {data.requests.length === 0 && <Empty icon="file-text" title="Belum ada pengajuan" sub="Pengajuan yang Anda buat akan tampil di sini." />}
           {data.requests.map((r) => (
-            <ReqCard key={r.id} r={r} onCancel={() => Alert.alert('Batalkan pengajuan?', r.jenisNama, [{ text: 'Tidak' }, { text: 'Batalkan', style: 'destructive', onPress: () => cancel(r.id) }])} />
+            <ReqCard key={r.id} r={r} onCancel={() => Alert.alert('Batalkan pengajuan?', r.jenisNama, [{ text: 'Tidak' }, { text: 'Batalkan', style: 'destructive', onPress: () => cancel(r.id).catch((e) => Alert.alert('Gagal', e.message)) }])} />
           ))}
         </>
       )}

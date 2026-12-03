@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { View, Text, Image, Alert } from 'react-native';
 import * as Location from 'expo-location';
 import * as ImagePicker from 'expo-image-picker';
@@ -15,6 +15,7 @@ const MSG = {
   acc: ['Akurasi GPS kurang baik', C.clay],
   fake: ['Lokasi palsu terdeteksi', C.bad],
   denied: ['Izin lokasi ditolak', C.bad],
+  noloc: ['Lokasi kantor belum diatur HR', C.bad],
   error: ['Gagal membaca lokasi', C.bad],
 };
 export default function AbsenScreen({ route, navigation }) {
@@ -25,18 +26,18 @@ export default function AbsenScreen({ route, navigation }) {
   const [done, setDone] = useState(null);
   const [busy, setBusy] = useState(false);
   const needSelfie = mode === 'masuk' && master.aturanAbsen.wajibSelfie;
+  const masterRef = useRef(master); masterRef.current = master;
+  const kunciLokasi = JSON.stringify([master.lokasi, master.aturanAbsen.tolakLokasiPalsu]);
 
-  const check = useCallback(async (simulasi) => {
+  const check = useCallback(async () => {
+    const master = masterRef.current;
+    if (!master.lokasi.length) return setLoc({ s: 'noloc' });
     setLoc({ s: 'loading' });
     try {
-      let c;
-      if (simulasi) { const l = master.lokasi[0]; c = { latitude: l.lat, longitude: l.lng, accuracy: 8 }; }
-      else {
-        const { status } = await Location.requestForegroundPermissionsAsync();
-        if (status !== 'granted') return setLoc({ s: 'denied' });
-        const p = await Location.getCurrentPositionAsync({ accuracy: Location.Accuracy.High });
-        c = { ...p.coords, mocked: p.mocked };
-      }
+      const { status } = await tanpaKunci(() => Location.requestForegroundPermissionsAsync());
+      if (status !== 'granted') return setLoc({ s: 'denied' });
+      const p = await Location.getCurrentPositionAsync({ accuracy: Location.Accuracy.High });
+      const c = { ...p.coords, mocked: p.mocked };
       const best = master.lokasi.map((l) => ({ l, d: jarak(c.latitude, c.longitude, l.lat, l.lng) })).sort((a, b) => a.d - b.d)[0];
       let s = 'ok';
       if (c.mocked && master.aturanAbsen.tolakLokasiPalsu) s = 'fake';
@@ -44,7 +45,7 @@ export default function AbsenScreen({ route, navigation }) {
       else if (c.accuracy > best.l.maxAkurasi) s = 'acc';
       setLoc({ s, d: Math.round(best.d), acc: Math.round(c.accuracy), l: best.l, c });
     } catch (e) { setLoc({ s: 'error' }); }
-  }, [master]);
+  }, [kunciLokasi]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => { check(); }, [check]);
 
   async function kirim() {
@@ -129,7 +130,6 @@ export default function AbsenScreen({ route, navigation }) {
       <Btn variant="light" disabled={busy || loc.s === 'loading'} title={busy ? 'Memproses…' : needSelfie ? 'Ambil foto dan absen masuk' : 'Absen pulang sekarang'} onPress={kirim} />
       <View style={{ flexDirection: 'row', justifyContent: 'center', gap: 22 }}>
         <Tap onPress={() => check()}><Text style={{ fontFamily: F.sansS, fontSize: 12.5, color: C.pale }}>↻  Periksa ulang lokasi</Text></Tap>
-        {__DEV__ && <Tap onPress={() => check(true)}><Text style={{ fontFamily: F.sansS, fontSize: 12.5, color: C.pale }}>Simulasi di kantor</Text></Tap>}
       </View>
     </Screen>
   );

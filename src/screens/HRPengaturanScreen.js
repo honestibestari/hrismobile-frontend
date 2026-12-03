@@ -16,7 +16,7 @@ const Toggle = ({ label, sub, value, onChange, last }) => (
 
 // Validasi seluruh isian. Mengembalikan { err } atau { patch } siap disimpan ke master.
 function susun(master, lok, ab, lembur, tol) {
-  const l0 = master.lokasi[0];
+  const l0 = master.lokasi[0] || {};
   if (!lok.nama.trim()) return { err: 'Nama lokasi tidak boleh kosong' };
   if ([lok.lat, lok.lng, lok.radius, lok.maxAkurasi, lembur, tol].some((v) => String(v).trim() === '')) return { err: 'Semua kolom angka wajib diisi' };
   const lat = Number(lok.lat), lng = Number(lok.lng), radius = Number(lok.radius), acc = Number(lok.maxAkurasi), mnt = Number(lembur), tl = Number(tol);
@@ -44,8 +44,9 @@ export default function HRPengaturanScreen(props) {
 // Master data lokasi, geofence, dan aturan. Tersimpan otomatis ke master dan langsung dipakai layar absen.
 function Form({ navigation }) {
   const { master, saveMaster, logout, user } = useApp();
-  const l0 = master.lokasi[0];
-  const [lok, setLok] = useState({ nama: l0.nama, lat: String(l0.lat), lng: String(l0.lng), radius: String(l0.radius), maxAkurasi: String(l0.maxAkurasi) });
+  const l0 = master.lokasi[0] || {};
+  const teks = (v) => (v == null ? '' : String(v));
+  const [lok, setLok] = useState({ nama: teks(l0.nama), lat: teks(l0.lat), lng: teks(l0.lng), radius: teks(l0.radius), maxAkurasi: teks(l0.maxAkurasi) });
   const [ab, setAb] = useState(master.aturanAbsen);
   const [lembur, setLembur] = useState(String(master.aturanLembur.minMenit));
   const [tol, setTol] = useState(String(master.aturanAbsen.toleransiMenit));

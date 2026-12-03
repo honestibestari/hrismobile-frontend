@@ -1,6 +1,7 @@
-import React from 'react';
+import React, { useCallback } from 'react';
 import { ScrollView, View, Text } from 'react-native';
-import { Hero, Body, LightBar, Logo, Avatar, BellBtn, Card, ListItem, SectionHead, Badge, Pill, Mut, initial } from '../ui';
+import { useFocusEffect } from '@react-navigation/native';
+import { Hero, Body, LightBar, Logo, Avatar, BellBtn, Card, ListItem, SectionHead, Badge, Pill, Mut, GalatMuat, initial } from '../ui';
 import { C, F } from '../theme';
 import { useApp } from '../store';
 import { sapaan } from '../util';
@@ -16,7 +17,8 @@ const Angka = ({ v, l, c }) => (
 );
 
 export default function HRHomeScreen({ navigation }) {
-  const { user, master, hr, unread } = useApp();
+  const { user, master, hr, unread, error, refresh } = useApp();
+  useFocusEffect(useCallback(() => { refresh().catch(() => {}); }, [refresh]));
   if (!hr) return <View style={{ flex: 1, backgroundColor: C.paper }} />;
 
   const rk = rekapHariIni(hr);
@@ -46,6 +48,7 @@ export default function HRHomeScreen({ navigation }) {
       </Hero>
 
       <Body style={{ marginTop: -60 }}>
+        <GalatMuat pesan={error} onUlang={() => refresh().catch(() => {})} />
         <View style={{ flexDirection: 'row', gap: 10 }}>
           <Angka v={rk.hadir} l="Hadir" c={C.ok} />
           <Angka v={rk.terlambat} l="Terlambat" c={C.clay} />

@@ -2,7 +2,7 @@ import React, { useState } from 'react';
 import { View, Text, Platform, Alert, Image, Modal, Pressable } from 'react-native';
 import DateTimePicker, { DateTimePickerAndroid } from '@react-native-community/datetimepicker';
 import * as ImagePicker from 'expo-image-picker';
-import { Screen, Header, Field, Btn, Card, Tap, Lbl, Pr, Mut, ListItem } from '../ui';
+import { Screen, Header, Field, Btn, Card, Tap, Lbl, Pr, Mut, ListItem, Empty } from '../ui';
 import { C, F, R } from '../theme';
 import { useApp, tanpaKunci } from '../store';
 import { tgl, ymd, hhmm, hariKerja } from '../util';
@@ -70,7 +70,7 @@ export default function FormPengajuanScreen({ route, navigation }) {
   const [f, setF] = useState({ mulai: new Date(), selesai: new Date(), tanggal: new Date(), jamMulai: '08:00', jamSelesai: '12:00', alasan: '', dataJenis: 'alamat', dataBaru: '', lampiran: null });
   const [busy, setBusy] = useState(false);
   const set = (k, v) => setF((x) => ({ ...x, [k]: v }));
-  const has = (k) => j.fields.includes(k);
+  const has = (k) => !!j && j.fields.includes(k);
   const hari = has('rentang') ? hariKerja(f.mulai, f.selesai, master.hariLibur) : 1;
 
   async function pilihLampiran() {
@@ -96,7 +96,16 @@ export default function FormPengajuanScreen({ route, navigation }) {
       await submit({ jenisId: j.id, jenisNama: j.nama, hrOnly: !!j.hrOnly, data: d });
       Alert.alert('Terkirim', `Pengajuan terkirim, menunggu ${j.hrOnly ? 'HR' : master.approvalLevels[0]}.`);
       navigation.navigate('Tabs', { screen: 'Riwayat', params: { seg: 'req' } });
-    } finally { setBusy(false); }
+    } catch (e) { Alert.alert('Gagal mengirim', e.message || 'Pengajuan tidak dapat dikirim. Coba lagi.'); } finally { setBusy(false); }
+  }
+
+  if (!j) {
+    return (
+      <Screen>
+        <Header title="Pengajuan" onBack={() => navigation.goBack()} />
+        <Empty icon="file-text" title="Jenis pengajuan tidak tersedia" sub="Daftar jenis pengajuan belum diatur oleh HR." />
+      </Screen>
+    );
   }
 
   const alur = (j.hrOnly ? ['HRD'] : master.approvalLevels).map((l) => ({
