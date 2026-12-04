@@ -11,8 +11,9 @@ export const lampiranOf = (r) => {
 
 export const stepAktif = (r) => (r.steps || []).find((s) => s.status === 'pending');
 // Pengajuan yang sekarang menunggu keputusan HR
-export const menungguHR = (r) => r.status === 'pending' && !!stepAktif(r) && stepAktif(r).level === 'HRD';
-
+export const menungguHR = (r) =>
+  r.status === 'pending' &&
+  (r.giliranSaya === true || (!!stepAktif(r) && stepAktif(r).level === 'HRD'));
 // Validasi tanggal 'YYYY-MM-DD' dan format tampilan dd/mm/yyyy
 export const tglValid = (s) => /^\d{4}-\d{2}-\d{2}$/.test(s) && ymd(new Date(s + 'T00:00:00')) === s;
 export const fdmy = (s) => (s ? s.split('-').reverse().join('/') : '-');

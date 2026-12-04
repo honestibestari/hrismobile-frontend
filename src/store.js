@@ -1,7 +1,6 @@
 import React, { createContext, useCallback, useContext, useEffect, useRef, useState } from 'react';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { api, masterKosong, dataSayaKosong, hrKosong } from './api';
-import { ringkasGalat } from './http';
 
 const Ctx = createContext(null);
 const SK = 'hris.session.v1';
@@ -16,32 +15,27 @@ export async function tanpaKunci(fn) {
 
 const awal = () => ({ ready: false, user: null, pin: null, unlocked: false, master: masterKosong(), data: null, hr: null, notifs: [], error: null });
 
+// HR dan atasan (Atasan 1/2) sama-sama punya daftar persetujuan
+const punyaPersetujuan = (u) => !!u && (u.role === 'hr' || u.isApprover === true);
+
 export function AppProvider({ children }) {
   const [s, setS] = useState(awal);
   const ref = useRef(s); ref.current = s;
   const patch = useCallback((p) => setS((x) => ({ ...x, ...p })), []);
 
-  // Muat ulang semua data dari backend. Bila gagal: layar tetap tampil (kosong) dan `error` berisi penyebab aslinya.
+  // Muat ulang semua data dari backend. Bila gagal: layar tetap tampil (kosong) dan `error` terisi.
   const refresh = useCallback(async (u) => {
     u = u || ref.current.user; if (!u) return;
     try {
       const [master, data, hr, notifs] = await Promise.all([
-        api.master(), api.myData(), u.role === 'hr' ? api.hrData() : Promise.resolve(null), api.notifs(),
+        api.master(), api.myData(), punyaPersetujuan(u) ? api.hrData() : Promise.resolve(null), api.notifs(),
       ]);
-      // Request opsional yang gagal tidak membatalkan refresh, tapi penyebabnya tetap ditampilkan
-      const masalah = [...new Set([...(data.masalah || []), ...(master.galat ? [master.galat] : [])])];
-      if (masalah.length) console.warn('[HRIS] sebagian data gagal dimuat:\n' + masalah.join('\n'));
-      patch({
-        master, data, hr, notifs,
-        error: masalah.length ? `Sebagian data gagal dimuat: ${masalah.join(' | ')}` : null,
-      });
+      patch({ master, data, hr, notifs, error: null });
     } catch (e) {
-      const pesan = ringkasGalat(e);
-      console.warn('[HRIS] refresh gagal:', pesan);
       patch({
-        error: pesan,
+        error: e.message || 'Gagal memuat data.',
         data: ref.current.data || dataSayaKosong(),
-        hr: ref.current.hr || (u.role === 'hr' ? hrKosong() : null),
+        hr: ref.current.hr || (punyaPersetujuan(u) ? hrKosong() : null),
       });
       throw e;
     }

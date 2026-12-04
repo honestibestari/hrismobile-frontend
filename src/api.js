@@ -99,6 +99,9 @@ function mapRequest(r, me) {
     hrOnly: (r.steps || []).length ? r.steps.every((s) => s.type === 'hr') : false,
     data: {
       ...(r.details || {}),
+      // nama field yang dibaca HRDetailScreen
+      jamMulai: r.details && r.details.start_time, jamSelesai: r.details && r.details.end_time,
+      dataJenis: r.details && r.details.field, dataBaru: r.details && r.details.new_value,
       tanggal: day(r.start_date), mulai: day(r.start_date), selesai: day(r.end_date),
       hari: r.working_days == null ? undefined : r.working_days, alasan: r.reason || '',
     },
@@ -138,12 +141,13 @@ async function muatUser(base = {}) {
   const raw = await request('/me');
   const p = (raw && raw.data) || raw;
   const roles = p.roles || base.roles || [];
+  console.log('[ME]', JSON.stringify(p));
   return {
     id: base.id || p.id,
     employeeId: base.employee_id || p.id,
     nama: p.name,
     email: p.contact && p.contact.email,
-    role: roles.includes('hr') ? 'hr' : 'employee',
+        role: roles.includes('hr') ? 'hr' : (p.is_approver || roles.includes('approver')) ? 'approver' : 'employee',
     roles,
     isApprover: !!p.is_approver,
     kodePegawai: p.code,
@@ -161,6 +165,38 @@ async function muatUser(base = {}) {
 const belumAda = (nama) => async () => {
   throw new Error(`${nama} belum tersedia di server.`);
 };
+
+/* --------- Cadangan tab Tim bila server belum punya /team --------- */
+// Daftar dibangun dari pengajuan yang masuk ke user ini, jadi hanya berisi karyawan yang pernah mengajukan.
+async function pengajuanMasuk() {
+  const [p, d] = await Promise.all([
+    request('/approvals', { query: { status: 'pending', limit: 50 } }),
+    request('/approvals', { query: { status: 'done', limit: 50 } }).catch(() => ({ data: [] })),
+  ]);
+  return [...(p.data || []), ...(d.data || [])];
+}
+
+async function timTerbatas() {
+  const seen = {};
+  (await pengajuanMasuk()).forEach((r) => {
+    const e = r.employee;
+    if (e && !seen[e.id]) {
+      seen[e.id] = { id: e.id, nama: e.name, departemen: e.department, jabatan: '', kuota: null, hariIni: { status: null }, terbatas: true };
+    }
+  });
+  return Object.values(seen);
+}
+
+async function timDetailTerbatas(id) {
+  const items = (await pengajuanMasuk()).filter((r) => r.employee && r.employee.id === id);
+  const e = items[0] && items[0].employee;
+  return {
+    terbatas: true,
+    profil: { id, nama: e ? e.name : 'Karyawan', departemen: e && e.department, jabatan: '', kuota: null },
+    absensi: [],
+    pengajuan: items.map((r) => mapRequest(r)),
+  };
+}
 
 /* ------------------------------ API ------------------------------ */
 
@@ -298,7 +334,7 @@ const real = {
 
     const { tanggal, mulai, selesai, hari, alasan, lampiran, ...rest } = payload.data || {};
 
-    // SESUAIKAN nama field jam dengan form pengajuan kamu
+    // Nama field jam sama dengan yang dibaca HRDetailScreen: jamMulai / jamSelesai
     const jamMulai = rest.jamMulai ?? rest.jam_mulai ?? rest.start_time;
     const jamSelesai = rest.jamSelesai ?? rest.jam_selesai ?? rest.end_time;
     delete rest.jamMulai; delete rest.jam_mulai; delete rest.jamSelesai; delete rest.jam_selesai;
@@ -328,24 +364,80 @@ const real = {
     return mapRequest(r.data);
   },
 
-  /* ---------- HR / approver ---------- */
+  /* ---------- HR / atasan: daftar persetujuan ---------- */
   async hrData() {
-    const [p, d, c] = await Promise.all([
+    const hariIni = ymd(new Date());
+    const [p, d, c, timR] = await Promise.all([
       request('/approvals', { query: { status: 'pending', limit: 50 } }),
       request('/approvals', { query: { status: 'done', limit: 50 } }).catch(() => ({ data: [] })),
       request('/approvals/count').catch(() => ({ pending: 0 })),
+      real.tim().catch(() => []), // bila /team gagal, Beranda tetap tampil (kosong)
     ]);
-    const requests = [...(p.data || []), ...(d.data || [])]
-      .map((r) => mapRequest(r))
-      .sort((a, b) => String(b.createdAt).localeCompare(String(a.createdAt)));
+
+    // Daftar /approvals tidak memuat langkah persetujuan. Ambil detail untuk yang menunggu giliran
+    // user ini (maks 15, supaya ringan) agar stepAktif() / menungguHR() di hrData.js bekerja.
+    const menunggu = p.data || [];
+    const detail = {};
+    await Promise.all(menunggu.slice(0, 15).map((r) =>
+      request(`/requests/${r.id}`).then((x) => { detail[r.id] = x.data; }).catch(() => {})
+    ));
+    const requests = [
+      // detail tidak memuat data pemohon, jadi `employee` diambil dari baris daftar
+      ...menunggu.map((r) => ({ ...mapRequest({ ...r, ...(detail[r.id] || {}), employee: r.employee }), giliranSaya: true })),
+      ...(d.data || []).map((r) => mapRequest(r)),
+    ].sort((a, b) => String(b.createdAt).localeCompare(String(a.createdAt)));
+
+    // Karyawan + absen hari ini dari /team. Entri `terbatas` (cadangan tanpa data absen) dilewati
+    // supaya tidak dihitung "belum absen" padahal datanya memang tidak ada.
+    const tim = (timR || []).filter((e) => !e.terbatas);
+    const employees = tim.map((e) => ({
+      id: e.id, nama: e.nama, role: 'employee', aktif: true,
+      jabatan: e.jabatan, departemen: e.departemen, kontrakSampai: e.kontrakSampai,
+    }));
+    const attendance = tim
+      .filter((e) => e.hariIni && e.hariIni.masuk)
+      .map((e) => ({
+        id: `${e.id}-${hariIni}`, userId: e.id, date: hariIni,
+        in: hm(e.hariIni.masuk), out: hm(e.hariIni.keluar), status: e.hariIni.status,
+      }));
+
     return {
-      employees: [], attendance: [], // belum ada endpoint daftar karyawan / rekap absensi
+      employees, attendance,
       requests,
       summary: { hadir: 0, terlambat: 0, belumAbsen: 0, luarRadius: 0, menunggu: c.pending || 0 },
     };
   },
 
   approvalsCount: () => request('/approvals/count'),
+
+  /* ---------- Tim (atasan melihat bawahan; HR melihat semua) ---------- */
+  async tim() {
+    let r;
+    try { r = await request('/team'); } catch (e) { if (e.status === 404) return timTerbatas(); throw e; }
+    return (r.data || []).map((e) => ({
+      id: e.id, kode: e.code, nama: e.name, jabatan: e.position, departemen: e.department,
+      email: e.email, telepon: e.phone, kontrakSampai: e.contract_end_date,
+      kuota: { total: e.annual_quota, sisa: Number(e.quota_remaining) },
+      hariIni: { status: e.today_status ? statusAbsen(e.today_status) : 'BELUM ABSEN', masuk: e.clock_in, keluar: e.clock_out },
+    }));
+  },
+
+  async timDetail(id) {
+    let r;
+    try { r = await request(`/team/${id}`); } catch (e) { if (e.status === 404) return timDetailTerbatas(id); throw e; }
+    const d = r.data;
+    const e = d.employee;
+    return {
+      profil: {
+        id: e.id, kode: e.code, nama: e.name, jabatan: e.position, departemen: e.department,
+        email: e.email, telepon: e.phone, kontrakSampai: e.contract_end_date, kantor: e.office_name,
+        atasan1: e.supervisor_1_name, atasan2: e.supervisor_2_name,
+        kuota: { total: e.annual_quota, sisa: Number(e.quota_remaining) },
+      },
+      absensi: (d.attendance || []).map((a) => mapAbsen({ id: a.date, ...a }, e.id)),
+      pengajuan: (d.requests || []).map((x) => mapRequest({ ...x, employee: { id: e.id, name: e.name } })),
+    };
+  },
 
   async decide(id, approve, note) {
     const r = await request(`/requests/${id}/${approve ? 'approve' : 'reject'}`, {

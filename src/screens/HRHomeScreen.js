@@ -23,6 +23,7 @@ export default function HRHomeScreen({ navigation }) {
 
   const rk = rekapHariIni(hr);
   const minggu = kehadiranMingguan(hr);
+  const TINGGI = 84;
 
   return (
     <ScrollView style={{ flex: 1, backgroundColor: C.paper }} showsVerticalScrollIndicator={false}>
@@ -55,14 +56,17 @@ export default function HRHomeScreen({ navigation }) {
           <Angka v={rk.belum} l="Belum absen" c={C.mut} />
         </View>
 
-        <Card style={{ gap: 12 }}>
-          <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
+        <Card style={{ gap: 14 }}>
+          <View style={{ gap: 2 }}>
             <Text style={{ fontFamily: F.sansB, fontSize: 15, color: C.ink }}>Kehadiran minggu ini</Text>
-            <Mut>jumlah karyawan absen</Mut>
+            <Mut>Jumlah karyawan yang absen per hari</Mut>
           </View>
-          <View style={{ flexDirection: 'row', alignItems: 'flex-end', justifyContent: 'space-between', height: 84 }}>
+          <View style={{ flexDirection: 'row', alignItems: 'flex-end', justifyContent: 'space-between', height: TINGGI + 18 }}>
             {minggu.map((d) => (
-              <View key={d.label} style={{ width: 30, height: Math.max(8, Math.round(d.pct * 84)), borderRadius: 8, backgroundColor: d.n > 0 ? C.blue : C.line, opacity: d.today || d.n === 0 ? 1 : 0.75 }} />
+              <View key={d.label} style={{ width: 30, alignItems: 'center', justifyContent: 'flex-end', gap: 4 }}>
+                {d.n > 0 ? <Text style={{ fontFamily: F.sansB, fontSize: 11, color: C.ink }}>{d.n}</Text> : null}
+                <View style={{ width: 30, height: Math.max(8, Math.round(d.pct * TINGGI)), borderRadius: 8, backgroundColor: d.n > 0 ? C.blue : C.line, opacity: d.today || d.n === 0 ? 1 : 0.75 }} />
+              </View>
             ))}
           </View>
           <View style={{ flexDirection: 'row', justifyContent: 'space-between' }}>

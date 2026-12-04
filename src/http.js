@@ -19,23 +19,14 @@ let refreshing = null; // satu proses refresh saja pada satu waktu
 let onExpired = null;
 
 export class ApiError extends Error {
-  // detail = keterangan teknis (method, URL, status, alasan asli) untuk ditampilkan saat debugging
-  constructor(status, code, message, fields, detail) {
+  constructor(status, code, message, fields) {
     super(message || 'Terjadi kesalahan');
     this.name = 'ApiError';
     this.status = status;
     this.code = code;
     this.fields = fields;
-    this.detail = detail;
   }
 }
-
-// Pesan + detail teknis dalam satu teks (untuk banner / log)
-export const ringkasGalat = (e) => {
-  if (!e) return 'Terjadi kesalahan tak dikenal.';
-  const pesan = e.message || String(e);
-  return e.detail ? `${pesan} [${e.detail}]` : pesan;
-};
 
 export const uuid = () =>
   'xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx'.replace(/[xy]/g, (c) => {
@@ -100,8 +91,7 @@ export const onSessionExpired = (fn) => {
 
 async function send(path, { method = 'GET', body, query, auth = true, headers = {} } = {}) {
   await load();
-  const base = `${BASE_URL}${path}`;
-  let url = base;
+  let url = `${BASE_URL}${path}`;
   if (query) {
     const qs = Object.entries(query)
       .filter(([, v]) => v !== undefined && v !== null && v !== '')
@@ -131,15 +121,14 @@ async function send(path, { method = 'GET', body, query, auth = true, headers = 
     } catch {
       data = text;
     }
-    return { res, data, method, url: base };
+    return { res, data };
   } catch (e) {
-    const alasan = (e && e.message) || String(e);
     if (e && e.name === 'AbortError') {
-      throw new ApiError(0, 'TIMEOUT', 'Koneksi timeout. Coba lagi.', undefined,
-        `${method} ${base}: tidak ada respons dalam ${TIMEOUT_MS / 1000} detik`);
+      console.warn(`[http] ${method} ${path} timeout`);
+      throw new ApiError(0, 'TIMEOUT', 'Koneksi timeout. Coba lagi.');
     }
-    throw new ApiError(0, 'NETWORK', 'Tidak dapat terhubung ke server. Periksa koneksi internet.', undefined,
-      `${method} ${base}: ${alasan}`);
+    console.warn(`[http] ${method} ${path} gagal:`, e && e.message ? e.message : e);
+    throw new ApiError(0, 'NETWORK', 'Tidak dapat terhubung ke server. Periksa koneksi internet.');
   } finally {
     clearTimeout(timer);
   }
@@ -174,16 +163,25 @@ function refreshSession() {
   return refreshing;
 }
 
-function toError(status, data, method, url) {
+function toError(status, data) {
   const e = (data && typeof data === 'object' && (data.error || data)) || {};
-  // Respons bukan JSON (mis. halaman error HTML dari Vercel): tampilkan potongan isinya
-  const mentah = typeof data === 'string' ? data.replace(/<[^>]*>/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 140) : '';
-  const rinci = [`${method} ${url} → HTTP ${status}`, e.code, mentah].filter(Boolean).join(' · ');
-  return new ApiError(status, e.code, e.message || `Error ${status}`, e.fields || e.details, rinci);
+  return new ApiError(status, e.code, e.message || `Error ${status}`, e.fields || e.details);
 }
 
-export async function request(path, opts = {}) {
-  let { res, data, method, url } = await send(path, opts);
+async function requestInner(path, opts = {}) {
+  let first;
+  try {
+    first = await send(path, opts);
+  } catch (e) {
+    // GET aman diulang: cold start / koneksi terputus sesaat sering sembuh di percobaan kedua
+    if ((opts.method || 'GET') === 'GET' && e && e.code === 'NETWORK') {
+      await new Promise((r) => setTimeout(r, 700));
+      first = await send(path, opts);
+    } else {
+      throw e;
+    }
+  }
+  let { res, data } = first;
   if (res.status === 401 && opts.auth !== false && refreshToken) {
     if (await refreshSession()) {
       const again = await send(path, opts);
@@ -191,6 +189,27 @@ export async function request(path, opts = {}) {
       data = again.data;
     }
   }
-  if (!res.ok) throw toError(res.status, data, method, url);
+  if (!res.ok) throw toError(res.status, data);
   return data;
+}
+
+// Pembungkus: menempelkan rute ke galat (untuk ringkasGalat) dan mencatat respons gagal di log Metro
+export async function request(path, opts = {}) {
+  try {
+    return await requestInner(path, opts);
+  } catch (e) {
+    if (e && typeof e === 'object') {
+      if (!e.path) { e.path = path; e.method = opts.method || 'GET'; }
+      if (e.status) console.warn(`[http] ${e.method} ${path} -> ${e.status} ${e.code || ''} ${e.message}`);
+    }
+    throw e;
+  }
+}
+
+// Ringkasan galat untuk dicatat/ditampilkan: "GET /requests · HTTP 500 · pesan"
+export function ringkasGalat(e) {
+  if (!e) return 'Galat tidak diketahui';
+  const rute = e.path ? `${e.method || 'GET'} ${e.path}` : '';
+  const kode = e.status ? `HTTP ${e.status}` : e.code || '';
+  return [rute, kode, e.message].filter(Boolean).join(' · ');
 }

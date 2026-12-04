@@ -25,6 +25,8 @@ import HRShiftScreen from './screens/HRShiftScreen';
 import HRShiftFormScreen from './screens/HRShiftFormScreen';
 import HRDokumenScreen from './screens/HRDokumenScreen';
 import HRUnggahScreen from './screens/HRUnggahScreen';
+import TimScreen from './screens/TimScreen';
+import TimDetailScreen from './screens/TimDetailScreen';
 import AbsenScreen from './screens/AbsenScreen';
 import AbsenMenuScreen from './screens/AbsenMenuScreen';
 import CutiScreen from './screens/CutiScreen';
@@ -45,12 +47,16 @@ const Tab = createBottomTabNavigator();
 
 const ICON_EMP = { Beranda: 'home', Riwayat: 'clock', Dokumen: 'file-text', Profil: 'user' };
 const ICON_HR = { Beranda: 'home', Persetujuan: 'check-square', Karyawan: 'user', Menu: 'grid' };
+const ICON_ATASAN = { Beranda: 'home', Persetujuan: 'check-square', Tim: 'users', Profil: 'user' };
 
 // Menu bawah: bar putih rata dengan garis tipis, tab aktif berwarna biru (nav di HTML)
 function TabBar({ state, navigation, icons }) {
   const { bottom } = useSafeAreaInsets();
   const { hr } = useApp();
-  const pending = hr ? hr.requests.filter((r) => r.status === 'pending').length : 0;
+  // Jumlah yang menunggu keputusan user ini (dari server). Cadangan: hitung dari daftar.
+  const pending = hr
+    ? (hr.summary && hr.summary.menunggu != null ? hr.summary.menunggu : hr.requests.filter((r) => r.status === 'pending').length)
+    : 0;
   return (
     <View style={{ flexDirection: 'row', backgroundColor: C.white, borderTopWidth: 1, borderTopColor: C.line, paddingTop: 8, paddingBottom: Math.max(bottom, 8) }}>
       {state.routes.map((r, i) => {
@@ -98,11 +104,25 @@ function TabsHR() {
   );
 }
 
+// Tab atasan (Atasan 1/2): tampilan karyawan + Persetujuan (hanya giliran dia) + Tim (bawahan)
+// Ingin tab Dokumen? Tukar 'Riwayat' dengan <Tab.Screen name="Dokumen" component={DokumenScreen} />
+// dan tambahkan Dokumen: 'file-text' ke ICON_ATASAN.
+function TabsAtasan() {
+  return (
+    <Tab.Navigator screenOptions={{ headerShown: false }} tabBar={bar(ICON_ATASAN)}>
+      <Tab.Screen name="Beranda" component={HRHomeScreen} />
+      <Tab.Screen name="Persetujuan" component={HRPersetujuanScreen} />
+      <Tab.Screen name="Tim" component={TimScreen} />
+      <Tab.Screen name="Profil" component={ProfilScreen} />
+    </Tab.Navigator>
+  );
+}
+
 function Utama() {
   const { user } = useApp();
   return (
     <Stack.Navigator screenOptions={{ headerShown: false }}>
-      <Stack.Screen name="Tabs" component={user.role === 'hr' ? TabsHR : TabsKaryawan} />
+      <Stack.Screen name="Tabs" component={user.role === 'hr' ? TabsHR : user.isApprover ? TabsAtasan : TabsKaryawan} />
       <Stack.Screen name="Absen" component={AbsenScreen} />
       <Stack.Screen name="AbsenMenu" component={AbsenMenuScreen} />
       <Stack.Screen name="Cuti" component={CutiScreen} />
@@ -125,6 +145,7 @@ function Utama() {
       <Stack.Screen name="HRShiftForm" component={HRShiftFormScreen} />
       <Stack.Screen name="HRDokumen" component={HRDokumenScreen} />
       <Stack.Screen name="HRUnggah" component={HRUnggahScreen} />
+      <Stack.Screen name="TimDetail" component={TimDetailScreen} />
     </Stack.Navigator>
   );
 }
