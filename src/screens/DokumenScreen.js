@@ -1,15 +1,14 @@
 import React from 'react';
 import { Text } from 'react-native';
-import { Screen, H1, Card, Bar, ListItem, Empty, Mut } from '../ui';
+import { Screen, H1, Card, Bar, Mut } from '../ui';
 import { C, F } from '../theme';
 import { useApp } from '../store';
-import { bulanPanjang, tgl, sisaHari } from '../util';
+import { tgl, sisaHari } from '../util';
 import BerkasSaya from '../BerkasSaya';
 
-export default function DokumenScreen({ navigation }) {
-  const { user, data } = useApp();
+export default function DokumenScreen() {
+  const { user } = useApp();
   const sisa = sisaHari(user.kontrakSampai);
-  const slip = (data && data.slip) || [];
   return (
     <Screen>
       <H1>Dokumen</H1>
@@ -23,12 +22,7 @@ export default function DokumenScreen({ navigation }) {
         </Card>
       )}
       <BerkasSaya jenis="kontrak" />
-      <Text style={{ fontFamily: F.sansB, fontSize: 15, color: C.ink }}>Slip gaji</Text>
-      {slip.length === 0 ? <Empty icon="credit-card" title="Belum ada slip gaji" /> : (
-        <Card style={{ paddingVertical: 2 }}>
-          {slip.map((m, i) => <ListItem key={m} last={i === slip.length - 1} icon="file-text" title={bulanPanjang(m)} sub="Diterbitkan tanggal 25" onPress={() => navigation.navigate('SlipGaji', { bulan: m })} />)}
-        </Card>
-      )}
+      <BerkasSaya jenis="slip" />
     </Screen>
   );
 }

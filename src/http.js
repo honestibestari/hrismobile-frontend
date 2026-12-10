@@ -89,7 +89,7 @@ export const onSessionExpired = (fn) => {
   onExpired = fn;
 };
 
-async function send(path, { method = 'GET', body, query, auth = true, headers = {} } = {}) {
+async function send(path, { method = 'GET', body, form, query, auth = true, headers = {} } = {}) {
   await load();
   let url = `${BASE_URL}${path}`;
   if (query) {
@@ -106,12 +106,12 @@ async function send(path, { method = 'GET', body, query, auth = true, headers = 
     const res = await fetch(url, {
       method,
       headers: {
-        'Content-Type': 'application/json',
+        ...(form ? {} : { 'Content-Type': 'application/json' }), // FormData: biarkan RN mengisi boundary
         Accept: 'application/json',
         ...(auth && accessToken ? { Authorization: `Bearer ${accessToken}` } : {}),
         ...headers,
       },
-      body: body !== undefined ? JSON.stringify(body) : undefined,
+      body: form !== undefined ? form : body !== undefined ? JSON.stringify(body) : undefined,
       signal: ctrl.signal,
     });
     const text = await res.text();

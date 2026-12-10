@@ -1,19 +1,12 @@
-// src/api.js  (versi terhubung backend, sesuai kontrak store.js)
-// File lama harus diganti nama menjadi src/apiMock.js (isinya jangan diubah).
-// Fungsi yang belum punya endpoint di backend ditolak dengan pesan jelas,
-// supaya tidak diam-diam menyimpan data palsu di HP.
-import { api as mock, shiftOf } from './apiMock';
 import {
   request, getDevice, setTokens, clearTokens, hasSession, uuid, init, hasToken, onSessionExpired, ringkasGalat,
 } from './http';
 import { ymd } from './util';
 
-export { shiftOf, onSessionExpired };
+export { onSessionExpired };
 export { ApiError } from './http';
 
 /* ------------- Katalog jenis pengajuan (konfigurasi tampilan) ------------- */
-// grup: cuti | izin | absen | umum (menu Pengajuan) | lembur
-// hrOnly = cukup persetujuan HR. fields: rentang, tanggal, jam, dataPribadi. Alasan selalu ada.
 // id harus cocok dengan TYPE_TO_CODE di bawah.
 const JENIS_PENGAJUAN = [
   { id: 'cuti', nama: 'Cuti Tahunan', grup: 'cuti', ikon: 'sun', desk: 'Sisa {sisa} dari {total} hari', kuota: true, fields: ['rentang'] },
@@ -46,7 +39,7 @@ export const masterKosong = () => ({
   kontakHR: { email: '', telepon: '', jam: '' }, jenisPengajuan: JENIS_PENGAJUAN,
 });
 export const dataSayaKosong = () => ({
-  pendingSync: 0, today: null, history: [], requests: [], dokumen: [], kuota: { total: 0, sisa: 0 }, masalah: [],
+  pendingSync: 0, today: null, history: [], requests: [], dokumen: [], slip: [], kuota: { total: 0, sisa: 0 }, masalah: [],
 });
 export const hrKosong = () => ({
   employees: [], attendance: [], requests: [],
@@ -76,7 +69,7 @@ const hm = (s) => (!s ? null : String(s).length > 5 ? String(s).slice(11, 16) : 
 
 const mapAbsen = (a, userId) => ({
   id: a.id, userId, date: day(a.date), in: hm(a.clock_in), out: hm(a.clock_out),
-  lembur: 0, // backend belum menghitung lembur (overtime_minutes = null)
+  lembur: 0, // backend belum menghitung lembur
   status: statusAbsen(a.status), note: a.note || null, perluKoreksi: !!(a.correction && a.correction.required),
 });
 
@@ -90,6 +83,7 @@ function mapStep(s, i) {
 function mapRequest(r, me) {
   const steps = (r.steps || []).map(mapStep);
   const ditolak = steps.find((s) => s.status === 'rejected');
+  const lampiran = r.attachments && r.attachments[0] ? r.attachments[0].name : undefined;
   return {
     id: r.id,
     userId: (r.employee && r.employee.id) || r.employee_id || (me && me.id),
@@ -99,16 +93,91 @@ function mapRequest(r, me) {
     hrOnly: (r.steps || []).length ? r.steps.every((s) => s.type === 'hr') : false,
     data: {
       ...(r.details || {}),
-      // nama field yang dibaca HRDetailScreen
       jamMulai: r.details && r.details.start_time, jamSelesai: r.details && r.details.end_time,
       dataJenis: r.details && r.details.field, dataBaru: r.details && r.details.new_value,
       tanggal: day(r.start_date), mulai: day(r.start_date), selesai: day(r.end_date),
       hari: r.working_days == null ? undefined : r.working_days, alasan: r.reason || '',
+      ...(lampiran ? { lampiran } : {}),
     },
     steps, step: r.current_step, status: r.status, createdAt: r.created_at,
     note: ditolak ? ditolak.note : undefined,
   };
 }
+
+const mapDok = (d) => ({
+  id: d.id, jenis: d.kind, periode: d.period, label: d.label, nama: d.name,
+  ukuran: d.size, mime: d.mime, diunggah: d.uploaded_at,
+});
+
+const mapEmp = (e) => ({
+  id: e.id, kode: e.code, nama: e.name, role: 'employee', aktif: e.is_active !== false,
+  jabatan: e.position, departemen: e.department, email: e.email, telepon: e.phone,
+  shiftId: e.shift_id || '',
+  atasan1: e.supervisor_1 ? e.supervisor_1.name : '', atasan2: e.supervisor_2 ? e.supervisor_2.name : '',
+  kontrakSampai: e.contract_end_date, kuotaCuti: e.annual_quota,
+  alamat: e.address || '', rekening: e.bank_account || '', kontakDarurat: e.emergency_contact || '',
+  dokumen: (e.documents || []).map(mapDok),
+});
+
+const bodyKaryawan = (d) => ({
+  name: d.nama, position: d.jabatan, department: d.departemen, email: d.email, phone: d.telepon,
+  shift_id: d.shiftId || null, supervisor_1: d.atasan1 || null, supervisor_2: d.atasan2 || null,
+  contract_end_date: d.kontrakSampai || null, annual_quota: d.kuotaCuti,
+  address: d.alamat, bank_account: d.rekening, emergency_contact: d.kontakDarurat,
+});
+
+function mapMaster(m) {
+  const base = masterKosong();
+  const o = m.office;
+  const rules = m.attendance_rules || {};
+  return {
+    ...base,
+    perusahaan: (m.company && m.company.name) || '',
+    lokasi: o ? [{ id: o.id, nama: o.name, lat: o.lat, lng: o.lng, radius: o.radius_m, maxAkurasi: rules.max_accuracy_m }] : [],
+    shifts: (m.shifts || []).map((s) => ({ id: s.id, nama: s.name, mulai: s.start, selesai: s.end, warna: s.color || undefined })),
+    jadwalMingguan: Array.from({ length: 7 }, (_, i) => (m.weekly_schedule && m.weekly_schedule[i]) || null),
+    hariLibur: (m.holidays || []).map((h) => h.date),
+    aturanLembur: { minMenit: m.overtime ? m.overtime.min_minutes : 30 },
+    aturanAbsen: {
+      wajibSelfie: !!rules.selfie_required, tolakLokasiPalsu: !!rules.reject_mock, toleransiMenit: rules.late_tolerance_min || 0,
+    },
+    kuotaCuti: { total: m.leave ? m.leave.annual_quota : 12 },
+    kebijakan: m.policies || [],
+    kontakHR: {
+      email: (m.hr_contact && m.hr_contact.email) || '',
+      telepon: (m.hr_contact && m.hr_contact.phone) || '',
+      jam: (m.hr_contact && m.hr_contact.hours) || '',
+    },
+  };
+}
+
+const TIPE_NOTIF = {
+  'request.approved': 'ok', 'request.rejected': 'bad', 'request.submitted': 'info', 'request.forwarded': 'info',
+};
+function aksiNotif(n) {
+  const m = /^hris:\/\/requests\/([0-9a-f-]{36})$/i.exec(n.deep_link || '');
+  if (!m) return undefined;
+  // Persetujuan masuk -> detail untuk atasan/HR; hasil pengajuan sendiri -> daftar status
+  return n.event === 'request.submitted' || n.event === 'request.forwarded'
+    ? { nama: 'HRDetail', params: { id: m[1] } }
+    : { nama: 'Status' };
+}
+const mapNotif = (n) => ({
+  id: n.id, tipe: TIPE_NOTIF[n.event] || 'info', judul: n.title, isi: n.body,
+  read: !!n.read_at, createdAt: n.created_at, aksi: aksiNotif(n),
+});
+
+/* ---------------------------- Berkas & lokasi ---------------------------- */
+
+const mimeDari = (uri = '') => (/\.png($|\?)/i.test(uri) ? 'image/png' : /\.pdf($|\?)/i.test(uri) ? 'application/pdf' : 'image/jpeg');
+const EKS = { 'image/png': '.png', 'application/pdf': '.pdf', 'image/jpeg': '.jpg' };
+function berkasForm(uri) { // bentuk file untuk FormData React Native; backend mewajibkan ekstensi cocok dengan tipe
+  const type = mimeDari(uri);
+  let name = uri.split('?')[0].split('/').pop() || 'berkas';
+  if (!/\.(jpe?g|png|pdf)$/i.test(name)) name += EKS[type];
+  return { uri, name, type };
+}
+const lokal = (v) => typeof v === 'string' && v !== '' && !/^https?:\/\//i.test(v);
 
 // Menerima objek lokasi dari expo-location (location / location.coords) atau bentuk sederhana
 function lokasi(info = {}) {
@@ -123,7 +192,6 @@ function lokasi(info = {}) {
   return { lat, lng, accuracy_m: typeof acc === 'number' ? acc : 9999, is_mock: palsu === true };
 }
 
-// Bila layar tidak mengirim koordinat (mis. clockOut() tanpa argumen), ambil sendiri lewat expo-location
 async function ambilLokasi(info) {
   try {
     return lokasi(info || {});
@@ -141,15 +209,16 @@ async function muatUser(base = {}) {
   const raw = await request('/me');
   const p = (raw && raw.data) || raw;
   const roles = p.roles || base.roles || [];
-  console.log('[ME]', JSON.stringify(p));
   return {
-    id: base.id || p.id,
+    id: p.id,                                   // id karyawan (sama dengan yang dipakai pengajuan & absensi)
+    userId: base.id,                            // id akun login
     employeeId: base.employee_id || p.id,
     nama: p.name,
     email: p.contact && p.contact.email,
-        role: roles.includes('hr') ? 'hr' : (p.is_approver || roles.includes('approver')) ? 'approver' : 'employee',
+    role: roles.includes('hr') ? 'hr' : (p.is_approver || roles.includes('approver')) ? 'approver' : 'employee',
     roles,
     isApprover: !!p.is_approver,
+    mustChangePassword: !!base.must_change_password,
     kodePegawai: p.code,
     jabatan: p.position,
     departemen: p.department,
@@ -162,12 +231,7 @@ async function muatUser(base = {}) {
   };
 }
 
-const belumAda = (nama) => async () => {
-  throw new Error(`${nama} belum tersedia di server.`);
-};
-
 /* --------- Cadangan tab Tim bila server belum punya /team --------- */
-// Daftar dibangun dari pengajuan yang masuk ke user ini, jadi hanya berisi karyawan yang pernah mengajukan.
 async function pengajuanMasuk() {
   const [p, d] = await Promise.all([
     request('/approvals', { query: { status: 'pending', limit: 50 } }),
@@ -242,23 +306,45 @@ const real = {
   resetPassword: (token, new_password) =>
     request('/auth/password/reset', { method: 'POST', auth: false, body: { token, new_password } }),
 
-  /* ---------- Master (daftar jenis pengajuan & alur dari konfigurasi lokal; lokasi & aturan absen dari server) ---------- */
+  /* ---------- Profil ---------- */
+  async updateProfile(p) {
+    if (p.foto !== undefined) throw new Error('Foto profil belum tersedia di server.');
+    const r = await request('/me', { method: 'PATCH', body: { phone: p.telepon, email: p.email } });
+    return { telepon: r.contact && r.contact.phone, email: r.contact && r.contact.email };
+  },
+
+  /* ---------- Master ---------- */
   async master() {
-    const base = masterKosong();
     try {
-      const t = await request('/attendance/today');
-      const o = (t.rules && t.rules.office) || t.office;
-      return {
-        ...base,
-        lokasi: o
-          ? [{ id: 'L1', nama: o.name, lat: Number(o.lat), lng: Number(o.lng), radius: Number(o.radius_m), maxAkurasi: t.rules.max_accuracy_m }]
-          : base.lokasi,
-        aturanAbsen: { ...base.aturanAbsen, wajibSelfie: t.rules.selfie_required, tolakLokasiPalsu: t.rules.reject_mock },
-      };
+      const r = await request('/master');
+      return mapMaster((r && r.data) || {});
     } catch (e) {
-      // Tetap pakai data dasar, tapi catat penyebab aslinya supaya bisa ditampilkan
-      return { ...base, galat: ringkasGalat(e) };
+      return { ...masterKosong(), galat: ringkasGalat(e) };
     }
+  },
+
+  async saveMaster(p) {
+    const body = {};
+    if (p.lokasi && p.lokasi[0]) {
+      const l = p.lokasi[0];
+      body.office = { name: l.nama, lat: l.lat, lng: l.lng, radius_m: l.radius };
+      if (l.maxAkurasi != null) body.attendance_rules = { max_accuracy_m: l.maxAkurasi };
+    }
+    if (p.aturanAbsen) {
+      body.attendance_rules = {
+        ...(body.attendance_rules || {}),
+        selfie_required: p.aturanAbsen.wajibSelfie,
+        reject_mock: p.aturanAbsen.tolakLokasiPalsu,
+        late_tolerance_min: p.aturanAbsen.toleransiMenit,
+      };
+    }
+    if (p.aturanLembur) body.overtime = { min_minutes: p.aturanLembur.minMenit };
+    if (p.jadwalMingguan) body.weekly_schedule = p.jadwalMingguan;
+    if (p.hariLibur) body.holidays = p.hariLibur;
+    if (p.kuotaCuti) body.leave = { annual_quota: p.kuotaCuti.total };
+    if (p.perusahaan !== undefined) body.company = { name: p.perusahaan };
+    if (p.kontakHR) body.hr_contact = { email: p.kontakHR.email, phone: p.kontakHR.telepon, hours: p.kontakHR.jam };
+    await request('/master', { method: 'PUT', body });
   },
 
   /* ---------- Data karyawan ---------- */
@@ -267,17 +353,17 @@ const real = {
     const prev = new Date(now.getFullYear(), now.getMonth() - 1, 1);
     const bulan = (d) => ymd(d).slice(0, 7);
 
-    // Request opsional: bila gagal, layar tetap tampil, tapi penyebabnya dicatat di `masalah`
     const masalah = [];
     const coba = (path, opts, cadangan) =>
       request(path, opts).catch((e) => { masalah.push(ringkasGalat(e)); return cadangan; });
 
-    const [todayR, meR, reqR, h1, h2] = await Promise.all([
+    const [todayR, meR, reqR, h1, h2, docR] = await Promise.all([
       coba('/attendance/today', undefined, null),
       coba('/me', undefined, null),
       request('/requests', { query: { limit: 50 } }), // wajib: bila gagal, errornya dilempar apa adanya
       coba('/attendance/history', { query: { month: bulan(now), per_page: 100 } }, { data: [] }),
       coba('/attendance/history', { query: { month: bulan(prev), per_page: 100 } }, { data: [] }),
+      coba('/me/documents', undefined, { data: [] }),
     ]);
 
     const prof = meR && (meR.data || meR);
@@ -292,7 +378,6 @@ const real = {
       .map((a) => mapAbsen(a, userId))
       .sort((a, b) => String(b.date).localeCompare(String(a.date)));
 
-    // Daftar pengajuan tidak memuat langkah persetujuan; ambil detail hanya untuk yang masih pending
     const items = reqR.data || [];
     const pending = items.filter((r) => r.status === 'pending').slice(0, 10);
     const detail = {};
@@ -301,20 +386,33 @@ const real = {
     ));
     const requests = items.map((r) => mapRequest(detail[r.id] || r, { id: userId, nama: prof && prof.name }));
 
+    const dokumen = (docR.data || []).map(mapDok);
+    const slip = dokumen.filter((d) => d.jenis === 'slip').map((d) => d.periode).sort().reverse();
+
     const lb = prof && prof.leave_balance;
     return {
-      pendingSync: 0, today, history, requests,
-      dokumen: [], // belum ada endpoint slip gaji / kontrak
+      pendingSync: 0, today, history, requests, dokumen, slip,
       kuota: { total: lb ? lb.annual_quota : 0, sisa: lb ? lb.remaining : 0 },
-      server: { today: todayR }, // shift, rules, office, incomplete_count apa adanya
+      server: { today: todayR },
       masalah,
     };
+  },
+
+  async slipDetail() {
+    throw new Error('Rincian slip tidak tersedia. Buka PDF slip gaji dari tab Dokumen.');
+  },
+
+  // Tautan sementara (5 menit) untuk membuka berkas dokumen di peramban/penampil PDF
+  async linkDokumen(docId) {
+    const r = await request(`/documents/${encodeURIComponent(docId)}/link`);
+    if (!r || !r.url) throw new Error('Tautan berkas tidak tersedia.');
+    return r.url;
   },
 
   /* ---------- Absensi ---------- */
   async clockIn(info) {
     const r = await request('/attendance/clock-in', { method: 'POST', body: await ambilLokasi(info) });
-    const d = r.data;
+    const d = r.data || r;
     return {
       id: d.id, date: day(d.clock_in), in: hm(d.clock_in), out: null, lembur: 0,
       status: statusAbsen(d.status), terlambatMenit: d.late_minutes,
@@ -323,7 +421,7 @@ const real = {
 
   async clockOut(info) {
     const r = await request('/attendance/clock-out', { method: 'POST', body: await ambilLokasi(info) });
-    const d = r.data;
+    const d = r.data || r;
     return { id: d.id, out: hm(d.clock_out), lembur: 0, status: statusAbsen(d.status) };
   },
 
@@ -334,7 +432,6 @@ const real = {
 
     const { tanggal, mulai, selesai, hari, alasan, lampiran, ...rest } = payload.data || {};
 
-    // Nama field jam sama dengan yang dibaca HRDetailScreen: jamMulai / jamSelesai
     const jamMulai = rest.jamMulai ?? rest.jam_mulai ?? rest.start_time;
     const jamSelesai = rest.jamSelesai ?? rest.jam_selesai ?? rest.end_time;
     delete rest.jamMulai; delete rest.jam_mulai; delete rest.jamSelesai; delete rest.jam_selesai;
@@ -346,10 +443,22 @@ const real = {
       ...(jamSelesai ? { end_time: jamSelesai } : {}),
     };
 
+    // Lampiran: unggah dulu lewat POST /uploads, lalu kirim file_id-nya bersama pengajuan
+    let attachment_ids;
+    if (lokal(lampiran)) {
+      const f = new FormData();
+      f.append('file', berkasForm(lampiran));
+      const up = await request('/uploads', { method: 'POST', form: f });
+      attachment_ids = [up.file_id];
+    }
+
     const r = await request('/requests', {
       method: 'POST',
       headers: { 'Idempotency-Key': payload.idempotencyKey || uuid() },
-      body: { type, start_date: mulai || tanggal || undefined, end_date: selesai || undefined, reason: alasan || undefined, details },
+      body: {
+        type, start_date: mulai || tanggal || undefined, end_date: selesai || undefined,
+        reason: alasan || undefined, details, ...(attachment_ids ? { attachment_ids } : {}),
+      },
     });
     return mapRequest(r.data);
   },
@@ -364,53 +473,59 @@ const real = {
     return mapRequest(r.data);
   },
 
-  /* ---------- HR / atasan: daftar persetujuan ---------- */
+  /* ---------- HR / atasan ---------- */
   async hrData() {
     const hariIni = ymd(new Date());
-    const [p, d, c, timR] = await Promise.all([
+    const [p, d, c, empR] = await Promise.all([
       request('/approvals', { query: { status: 'pending', limit: 50 } }),
       request('/approvals', { query: { status: 'done', limit: 50 } }).catch(() => ({ data: [] })),
       request('/approvals/count').catch(() => ({ pending: 0 })),
-      real.tim().catch(() => []), // bila /team gagal, Beranda tetap tampil (kosong)
+      request('/employees').catch(() => null), // hanya HR; atasan biasa dapat 403 lalu memakai /team
     ]);
 
-    // Daftar /approvals tidak memuat langkah persetujuan. Ambil detail untuk yang menunggu giliran
-    // user ini (maks 15, supaya ringan) agar stepAktif() / menungguHR() di hrData.js bekerja.
     const menunggu = p.data || [];
     const detail = {};
     await Promise.all(menunggu.slice(0, 15).map((r) =>
       request(`/requests/${r.id}`).then((x) => { detail[r.id] = x.data; }).catch(() => {})
     ));
     const requests = [
-      // detail tidak memuat data pemohon, jadi `employee` diambil dari baris daftar
       ...menunggu.map((r) => ({ ...mapRequest({ ...r, ...(detail[r.id] || {}), employee: r.employee }), giliranSaya: true })),
       ...(d.data || []).map((r) => mapRequest(r)),
     ].sort((a, b) => String(b.createdAt).localeCompare(String(a.createdAt)));
 
-    // Karyawan + absen hari ini dari /team. Entri `terbatas` (cadangan tanpa data absen) dilewati
-    // supaya tidak dihitung "belum absen" padahal datanya memang tidak ada.
-    const tim = (timR || []).filter((e) => !e.terbatas);
-    const employees = tim.map((e) => ({
-      id: e.id, nama: e.nama, role: 'employee', aktif: true,
-      jabatan: e.jabatan, departemen: e.departemen, kontrakSampai: e.kontrakSampai,
-    }));
-    const attendance = tim
-      .filter((e) => e.hariIni && e.hariIni.masuk)
-      .map((e) => ({
-        id: `${e.id}-${hariIni}`, userId: e.id, date: hariIni,
-        in: hm(e.hariIni.masuk), out: hm(e.hariIni.keluar), status: e.hariIni.status,
+    let employees;
+    let attendance;
+    if (empR) {
+      const list = empR.data || [];
+      employees = list.map(mapEmp);
+      attendance = list
+        .filter((e) => e.is_active && e.clock_in)
+        .map((e) => ({
+          id: `${e.id}-${hariIni}`, userId: e.id, date: hariIni,
+          in: hm(e.clock_in), out: hm(e.clock_out), status: statusAbsen(e.today_status),
+        }));
+    } else {
+      const tim = ((await real.tim().catch(() => [])) || []).filter((e) => !e.terbatas);
+      employees = tim.map((e) => ({
+        id: e.id, nama: e.nama, role: 'employee', aktif: true,
+        jabatan: e.jabatan, departemen: e.departemen, kontrakSampai: e.kontrakSampai,
       }));
+      attendance = tim
+        .filter((e) => e.hariIni && e.hariIni.masuk)
+        .map((e) => ({
+          id: `${e.id}-${hariIni}`, userId: e.id, date: hariIni,
+          in: hm(e.hariIni.masuk), out: hm(e.hariIni.keluar), status: e.hariIni.status,
+        }));
+    }
 
     return {
-      employees, attendance,
-      requests,
+      employees, attendance, requests,
       summary: { hadir: 0, terlambat: 0, belumAbsen: 0, luarRadius: 0, menunggu: c.pending || 0 },
     };
   },
 
   approvalsCount: () => request('/approvals/count'),
 
-  /* ---------- Tim (atasan melihat bawahan; HR melihat semua) ---------- */
   async tim() {
     let r;
     try { r = await request('/team'); } catch (e) { if (e.status === 404) return timTerbatas(); throw e; }
@@ -446,21 +561,52 @@ const real = {
     return r.data;
   },
 
-  /* ---------- Belum ada endpoint di backend ---------- */
-  async notifs() { return []; },
-  async readNotif() {},
-  async readAllNotif() {},
-  updateProfile: belumAda('Ubah profil'),
-  saveMaster: belumAda('Pengaturan master'),
-  addEmployee: belumAda('Tambah karyawan'),
-  updateEmployee: belumAda('Ubah karyawan'),
-  deleteEmployee: belumAda('Hapus karyawan'),
-  setAktif: belumAda('Ubah status karyawan'),
-  kirimUlangPassword: belumAda('Kirim ulang password'),
-  saveShift: belumAda('Pengaturan shift'),
-  deleteShift: belumAda('Hapus shift'),
-  addDokumen: belumAda('Unggah dokumen'),
-  deleteDokumen: belumAda('Hapus dokumen'),
+  /* ---------- Notifikasi ---------- */
+  async notifs() {
+    const r = await request('/notifications', { query: { per_page: 50 } });
+    return (r.data || []).map(mapNotif);
+  },
+  async readNotif(id) { await request('/notifications/read', { method: 'PATCH', body: { ids: [id] } }); },
+  async readAllNotif() { await request('/notifications/read', { method: 'PATCH', body: { all: true } }); },
+
+  /* ---------- HR: karyawan ---------- */
+  async addEmployee(d) {
+    const r = await request('/employees', { method: 'POST', body: bodyKaryawan(d) });
+    return { ...mapEmp(r.data), passwordAwal: r.initial_password };
+  },
+  async updateEmployee(id, d) {
+    const r = await request(`/employees/${id}`, { method: 'PATCH', body: bodyKaryawan(d) });
+    return mapEmp(r.data);
+  },
+  async deleteEmployee(id) { await request(`/employees/${id}`, { method: 'DELETE' }); },
+  async setAktif(id, aktif) { await request(`/employees/${id}/active`, { method: 'PATCH', body: { active: !!aktif } }); },
+  async kirimUlangPassword(id) {
+    const r = await request(`/employees/${id}/reset-password`, { method: 'POST' });
+    return { passwordAwal: r.initial_password };
+  },
+
+  /* ---------- HR: shift ---------- */
+  saveShift(s) {
+    const body = { name: s.nama, start: s.mulai, end: s.selesai, color: s.warna || null };
+    return s.id
+      ? request(`/shifts/${s.id}`, { method: 'PUT', body })
+      : request('/shifts', { method: 'POST', body });
+  },
+  deleteShift: (id) => request(`/shifts/${id}`, { method: 'DELETE' }),
+
+  /* ---------- HR: dokumen ---------- */
+  async addDokumen(employeeId, doc) { // doc: { jenis:'slip'|'kontrak', periode, label, nama, uri, mime }
+    const f = new FormData();
+    f.append('kind', doc.jenis);
+    f.append('label', doc.label || '');
+    if (doc.periode) f.append('period', doc.periode);
+    f.append('file', { uri: doc.uri, name: doc.nama || 'berkas', type: doc.mime || 'application/pdf' });
+    const r = await request(`/employees/${employeeId}/documents`, { method: 'POST', form: f });
+    return mapDok(r.data);
+  },
+  async deleteDokumen(employeeId, docId) {
+    await request(`/employees/${employeeId}/documents/${docId}`, { method: 'DELETE' });
+  },
 };
 
-export const api = { ...mock, ...real };
+export const api = real;
