@@ -2,11 +2,15 @@ import React, { useEffect, useState } from 'react';
 import { View, Text, Platform, Alert, Image, Modal, Pressable } from 'react-native';
 import DateTimePicker, { DateTimePickerAndroid } from '@react-native-community/datetimepicker';
 import * as ImagePicker from 'expo-image-picker';
+import * as DocumentPicker from 'expo-document-picker';
+import { Feather } from '@expo/vector-icons';
 import { Screen, Header, Field, Btn, Card, Tap, Lbl, Pr, Mut, ListItem, Empty } from '../ui';
 import { C, F, R } from '../theme';
 import { useApp, tanpaKunci } from '../store';
 import { tgl, ymd, hhmm, hariKerja } from '../util';
 import { api } from '../api';
+
+const MAKS_MB = 10; // samakan dengan batas di backend (turunkan ke 4 jika memakai server Vercel)
 
 const box = { flexDirection: 'row', alignItems: 'center', gap: 10, minHeight: 46, paddingHorizontal: 14, borderRadius: R.md, borderWidth: 1, borderColor: C.line, backgroundColor: C.white };
 
@@ -69,7 +73,11 @@ function Pilih({ label, value, onChange, options }) {
 export default function FormPengajuanScreen({ route, navigation }) {
   const { master, data, user, submit } = useApp();
   const j = master.jenisPengajuan.find((x) => x.id === route.params.jenis) || master.jenisPengajuan[0];
-  const [f, setF] = useState({ mulai: new Date(), selesai: new Date(), tanggal: new Date(), jamMulai: '08:00', jamSelesai: '12:00', alasan: '', dataJenis: 'alamat', dataBaru: '', lampiran: null, kategori: 'transport', jumlah: '', rekanId: '', shiftTujuan: '' });
+  const [f, setF] = useState({
+    mulai: new Date(), selesai: new Date(), tanggal: new Date(), jamMulai: '08:00', jamSelesai: '12:00',
+    alasan: '', dataJenis: 'alamat', dataBaru: '', lampiran: null, lampiranNama: null, lampiranGambar: false,
+    kategori: 'transport', jumlah: '', rekanId: '', shiftTujuan: '',
+  });
   const [busy, setBusy] = useState(false);
   const set = (k, v) => setF((x) => ({ ...x, [k]: v }));
   const has = (k) => !!j && j.fields.includes(k);
@@ -77,10 +85,42 @@ export default function FormPengajuanScreen({ route, navigation }) {
   const [rekan, setRekan] = useState([]);
   useEffect(() => { if (j && j.fields.includes('rekan')) api.colleagues().then(setRekan).catch(() => {}); }, [j && j.id]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  async function pilihLampiran() {
-    const r = await tanpaKunci(() => ImagePicker.launchImageLibraryAsync({ quality: 0.6 }));
-    if (!r.canceled) set('lampiran', r.assets[0].uri);
+  // --- Lampiran: kamera, galeri, atau file apa saja ---
+  function simpanLampiran(a) {
+    const ukuran = a.fileSize ?? a.size;
+    if (ukuran && ukuran > MAKS_MB * 1024 * 1024) {
+      return Alert.alert('File terlalu besar', `Ukuran file maksimal ${MAKS_MB} MB.`);
+    }
+    setF((x) => ({
+      ...x,
+      lampiran: a.uri,
+      lampiranNama: a.fileName || a.name || a.uri.split('/').pop(),
+      lampiranGambar: (a.mimeType || '').startsWith('image/') || a.type === 'image',
+    }));
   }
+  async function dariKamera() {
+    const p = await tanpaKunci(() => ImagePicker.requestCameraPermissionsAsync());
+    if (!p.granted) return Alert.alert('Izin kamera diperlukan', 'Aktifkan izin kamera untuk memotret lampiran.');
+    const r = await tanpaKunci(() => ImagePicker.launchCameraAsync({ quality: 0.6 }));
+    if (!r.canceled) simpanLampiran(r.assets[0]);
+  }
+  async function dariGaleri() {
+    const r = await tanpaKunci(() => ImagePicker.launchImageLibraryAsync({ quality: 0.6 }));
+    if (!r.canceled) simpanLampiran(r.assets[0]);
+  }
+  async function dariFile() {
+    const r = await tanpaKunci(() => DocumentPicker.getDocumentAsync({ type: '*/*', copyToCacheDirectory: true }));
+    if (!r.canceled) simpanLampiran(r.assets[0]);
+  }
+  function pilihLampiran() {
+    Alert.alert('Pilih lampiran', 'Ambil foto, pilih dari galeri, atau pilih file.', [
+      { text: 'Kamera', onPress: dariKamera },
+      { text: 'Galeri', onPress: dariGaleri },
+      { text: 'File', onPress: dariFile },
+    ], { cancelable: true });
+  }
+  const hapusLampiran = () => setF((x) => ({ ...x, lampiran: null, lampiranNama: null, lampiranGambar: false }));
+
   async function kirim() {
     const err = (m) => Alert.alert('Lengkapi data', m);
     if (!f.alasan.trim()) return err('Alasan wajib diisi.');
@@ -166,9 +206,15 @@ export default function FormPengajuanScreen({ route, navigation }) {
           <View>
             <Lbl>Lampiran (wajib)</Lbl>
             <Tap onPress={pilihLampiran} style={[box, { justifyContent: 'space-between' }]}>
-              {f.lampiran ? <Image source={{ uri: f.lampiran }} style={{ width: 28, height: 28, borderRadius: R.sm }} /> : null}
-              <Text style={{ flex: 1, fontFamily: F.sansM, fontSize: 14.5, color: f.lampiran ? C.ink : C.mut }}>{f.lampiran ? 'Berkas terlampir' : 'Pilih berkas'}</Text>
-              {f.lampiran ? <Tap onPress={() => set('lampiran', null)}><Text style={{ fontFamily: F.sansS, fontSize: 13, color: C.bad }}>Hapus</Text></Tap> : null}
+              {f.lampiran
+                ? (f.lampiranGambar
+                  ? <Image source={{ uri: f.lampiran }} style={{ width: 28, height: 28, borderRadius: R.sm }} />
+                  : <Feather name="file" size={20} color={C.blue} />)
+                : null}
+              <Text numberOfLines={1} style={{ flex: 1, fontFamily: F.sansM, fontSize: 14.5, color: f.lampiran ? C.ink : C.mut }}>
+                {f.lampiran ? (f.lampiranNama || 'Berkas terlampir') : 'Foto atau file (maks 10 MB)'}
+              </Text>
+              {f.lampiran ? <Tap onPress={hapusLampiran}><Text style={{ fontFamily: F.sansS, fontSize: 13, color: C.bad }}>Hapus</Text></Tap> : null}
             </Tap>
           </View>
         )}

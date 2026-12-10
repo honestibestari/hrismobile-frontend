@@ -185,7 +185,6 @@ function Form({ navigation }) {
       <SectionHead title="Aturan absensi" />
       <Card style={{ gap: 14 }}>
         <Field label="Toleransi terlambat (menit)" value={tol} onChangeText={setTol} keyboardType="number-pad" />
-        <Field label="Lembur otomatis mulai (menit)" value={lembur} onChangeText={setLembur} keyboardType="number-pad" />
       </Card>
       <Card style={{ paddingVertical: 2 }}>
         <Toggle label="Wajib foto selfie" sub="Saat absen masuk" value={ab.wajibSelfie} onChange={(v) => setAb({ ...ab, wajibSelfie: v })} />

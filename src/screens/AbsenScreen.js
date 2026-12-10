@@ -6,7 +6,7 @@ import { Feather } from '@expo/vector-icons';
 import { Screen, LightBar, Header, H1, Mut, Btn, Card, Tap, IconTile, Row, T, Pr } from '../ui';
 import { C, F, R } from '../theme';
 import { useApp, tanpaKunci } from '../store';
-import { jarak, durasi, hhmm, tgl, hari } from '../util';
+import { jarak, hhmm, tgl, hari } from '../util';
 
 const MSG = {
   loading: ['Memeriksa lokasi…', C.mut],
@@ -87,24 +87,11 @@ export default function AbsenScreen({ route, navigation }) {
             <H1 style={{ textAlign: 'center' }}>{mode === 'masuk' ? 'Absen masuk berhasil' : 'Absen pulang berhasil'}</H1>
             <Mut>{hari(new Date())}, {tgl(new Date())}</Mut>
           </View>
-          {mode === 'keluar' && (
-            <View style={{ backgroundColor: C.blue, padding: 20, borderRadius: R.lg }}>
-              <Text style={{ fontFamily: F.sansM, fontSize: 12.5, color: C.pale }}>Lembur otomatis hari ini</Text>
-              <Text style={{ fontFamily: F.sansB, fontSize: 40, color: '#fff', letterSpacing: -1, marginVertical: 2 }}>{done.lembur ? durasi(done.lembur) : '0j 00m'}</Text>
-              <Text style={{ fontFamily: F.sans, fontSize: 12.5, color: C.pale }}>{done.lembur ? 'Dihitung dari selisih jam keluar dan jam selesai shift' : 'Tidak ada lembur hari ini'}</Text>
-            </View>
-          )}
           <Card style={{ paddingVertical: 4 }}>
             <Row><Mut>Absen masuk</Mut><T b>{done.in}</T></Row>
             {mode === 'keluar' && <Row><Mut>Absen pulang</Mut><T b>{done.out}</T></Row>}
             <Row last><Mut>Status</Mut><T b style={{ color: done.status === 'HADIR' ? C.ok : C.clay }}>{done.status}</T></Row>
           </Card>
-          {mode === 'keluar' && (
-            <Card style={{ flexDirection: 'row', gap: 12, backgroundColor: C.soft, }}>
-              <IconTile icon="info" size={38} />
-              <View style={{ flex: 1 }}><T b style={{ fontSize: 13 }}>Tidak perlu pengajuan</T><Mut>Lembur dihitung otomatis dari selisih jam keluar dan jam kerja, lalu tercatat di rekap.</Mut></View>
-            </Card>
-          )}
         </View>
         <Btn title="Selesai" onPress={() => navigation.goBack()} />
       </Screen>

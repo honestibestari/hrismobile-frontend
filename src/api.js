@@ -172,12 +172,28 @@ const mapNotif = (n) => ({
 
 /* ---------------------------- Berkas & lokasi ---------------------------- */
 
-const mimeDari = (uri = '') => (/\.png($|\?)/i.test(uri) ? 'image/png' : /\.pdf($|\?)/i.test(uri) ? 'application/pdf' : 'image/jpeg');
-const EKS = { 'image/png': '.png', 'application/pdf': '.pdf', 'image/jpeg': '.jpg' };
-function berkasForm(uri) { // bentuk file untuk FormData React Native; backend mewajibkan ekstensi cocok dengan tipe
+const MIME_EKS = {
+  jpg: 'image/jpeg', jpeg: 'image/jpeg', png: 'image/png', webp: 'image/webp',
+  heic: 'image/heic', gif: 'image/gif', pdf: 'application/pdf',
+  doc: 'application/msword',
+  docx: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+  xls: 'application/vnd.ms-excel',
+  xlsx: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+  ppt: 'application/vnd.ms-powerpoint',
+  pptx: 'application/vnd.openxmlformats-officedocument.presentationml.presentation',
+  txt: 'text/plain', csv: 'text/csv', zip: 'application/zip',
+};
+const mimeDari = (uri = '') => {
+  const m = /\.([a-z0-9]+)($|\?)/i.exec(uri);
+  return (m && MIME_EKS[m[1].toLowerCase()]) || 'application/octet-stream';
+};
+function berkasForm(uri) { // bentuk file untuk FormData React Native
   const type = mimeDari(uri);
   let name = uri.split('?')[0].split('/').pop() || 'berkas';
-  if (!/\.(jpe?g|png|pdf)$/i.test(name)) name += EKS[type];
+  if (!/\.[a-z0-9]+$/i.test(name)) {
+    const eks = Object.keys(MIME_EKS).find((k) => MIME_EKS[k] === type);
+    if (eks) name += `.${eks}`;
+  }
   return { uri, name, type };
 }
 const lokal = (v) => typeof v === 'string' && v !== '' && !/^https?:\/\//i.test(v);
