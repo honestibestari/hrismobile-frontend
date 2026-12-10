@@ -364,7 +364,7 @@ export function JenisList({ items, kuota, onPick, awal }) {
       {awal}
       {items.map((j, i) => (
         <ListItem key={j.id} last={i === items.length - 1} icon={j.ikon} title={j.nama}
-          sub={<>{(j.desk || '').replace('{sisa}', kuota ? kuota.sisa : '').replace('{total}', kuota ? kuota.total : '')}{j.hrOnly ? <Text style={{ color: C.ok, fontFamily: F.sansS }}> · Cukup persetujuan HR</Text> : null}</>}
+          sub={<>{(j.desk || '').replace('{sisa}', kuota ? kuota.sisa : '').replace('{total}', kuota ? kuota.total : '')}{j.hrOnly ? <Text style={{ color: C.ok, fontFamily: F.sansS }}></Text> : null}</>}
           onPress={() => onPick(j)} />
       ))}
     </Card>

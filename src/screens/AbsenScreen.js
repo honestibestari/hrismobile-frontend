@@ -61,7 +61,14 @@ export default function AbsenScreen({ route, navigation }) {
     setBusy(true);
     try {
       setDone(mode === 'masuk'
-        ? await clockIn({ lat: loc.c.latitude, lng: loc.c.longitude, jarak: loc.d, acc: loc.acc, foto: uri })
+        ? await clockIn({
+            lat: loc.c.latitude,
+            lng: loc.c.longitude,
+            accuracy_m: loc.c.accuracy, // nama field harus accuracy_m, kalau tidak api.js mengirim 9999
+            is_mock: !!loc.c.mocked,
+            jarak: loc.d,
+            foto: uri,
+          })
         : await clockOut());
     } catch (e) { Alert.alert('Gagal', e.message); }
     setBusy(false);
@@ -127,7 +134,18 @@ export default function AbsenScreen({ route, navigation }) {
         {aturan.tolakLokasiPalsu ? <Pr l="Lokasi palsu" v={loc.s === 'fake' ? 'Terdeteksi' : 'Tidak terdeteksi'} vc={loc.s === 'fake' ? C.bad : C.ok} /> : null}
         <Pr l="Waktu" v="Jam server" />
       </Card>
-      <Btn variant="light" disabled={busy || loc.s === 'loading'} title={busy ? 'Memproses…' : needSelfie ? 'Ambil foto dan absen masuk' : 'Absen pulang sekarang'} onPress={kirim} />
+      <Btn
+        variant="light"
+        disabled={busy || loc.s === 'loading'}
+        title={
+          busy
+            ? 'Memproses…'
+            : mode === 'masuk'
+              ? (needSelfie ? 'Ambil foto dan absen masuk' : 'Absen masuk sekarang')
+              : 'Absen pulang sekarang'
+        }
+        onPress={kirim}
+      />
       <View style={{ flexDirection: 'row', justifyContent: 'center', gap: 22 }}>
         <Tap onPress={() => check()}><Text style={{ fontFamily: F.sansS, fontSize: 12.5, color: C.pale }}>↻  Periksa ulang lokasi</Text></Tap>
       </View>

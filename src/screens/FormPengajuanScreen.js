@@ -177,7 +177,7 @@ export default function FormPengajuanScreen({ route, navigation }) {
       <Card>
         <Text style={{ fontFamily: F.sansB, fontSize: 14, color: C.ink, marginBottom: 6 }}>Alur persetujuan</Text>
         {alur.map((a) => <Pr key={a.l} l={a.l} v={a.nama} />)}
-        {j.hrOnly ? <Mut style={{ marginTop: 6, color: C.ok }}>Pengajuan ini tidak perlu persetujuan atasan, cukup HR.</Mut> : null}
+        {/* {j.hrOnly ? <Mut style={{ marginTop: 6, color: C.ok }}>Pengajuan ini tidak perlu persetujuan atasan, cukup HR.</Mut> : null} */}
       </Card>
 
       <Btn title={busy ? 'Mengirim…' : 'Kirim pengajuan'} onPress={kirim} disabled={busy} />

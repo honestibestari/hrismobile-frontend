@@ -20,7 +20,6 @@ export default function OvertimeScreen({ navigation }) {
         <Mut>Lembur dihitung otomatis dari absen pulang melewati jam shift.</Mut>
       </Card>
       <Btn title="Ajukan lembur" onPress={() => navigation.navigate('FormPengajuan', { jenis: 'lembur' })} />
-      <Mut style={{ marginTop: -8, color: C.ok }}>Cukup persetujuan HR, tanpa atasan.</Mut>
       <Text style={{ fontFamily: F.sansB, fontSize: 15, color: C.ink }}>Rekap lembur</Text>
       <Card style={{ paddingVertical: 2 }}>
         {rekap.length === 0 ? <Mut style={{ paddingVertical: 14, textAlign: 'center' }}>Belum ada lembur.</Mut> : rekap.map((x, i) => {
