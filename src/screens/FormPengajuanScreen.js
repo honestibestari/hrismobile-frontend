@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { View, Text, Platform, Alert, Image, Modal, Pressable } from 'react-native';
 import DateTimePicker, { DateTimePickerAndroid } from '@react-native-community/datetimepicker';
 import * as ImagePicker from 'expo-image-picker';
@@ -6,6 +6,7 @@ import { Screen, Header, Field, Btn, Card, Tap, Lbl, Pr, Mut, ListItem, Empty } 
 import { C, F, R } from '../theme';
 import { useApp, tanpaKunci } from '../store';
 import { tgl, ymd, hhmm, hariKerja } from '../util';
+import { api } from '../api';
 
 const box = { flexDirection: 'row', alignItems: 'center', gap: 10, minHeight: 46, paddingHorizontal: 14, borderRadius: R.md, borderWidth: 1, borderColor: C.line, backgroundColor: C.white };
 
@@ -38,6 +39,7 @@ function TimeField({ label, value, onChange }) {
 }
 
 const DATA = [['alamat', 'Alamat'], ['hp', 'Nomor telepon'], ['email', 'Email'], ['rek', 'Rekening'], ['kd', 'Kontak darurat']];
+const KATEGORI = [['transport', 'Transport'], ['health', 'Kesehatan'], ['business_trip', 'Dinas'], ['other', 'Lainnya']];
 
 // Pilihan (select) sederhana: kotak yang membuka lembar daftar
 function Pilih({ label, value, onChange, options }) {
@@ -67,11 +69,13 @@ function Pilih({ label, value, onChange, options }) {
 export default function FormPengajuanScreen({ route, navigation }) {
   const { master, data, user, submit } = useApp();
   const j = master.jenisPengajuan.find((x) => x.id === route.params.jenis) || master.jenisPengajuan[0];
-  const [f, setF] = useState({ mulai: new Date(), selesai: new Date(), tanggal: new Date(), jamMulai: '08:00', jamSelesai: '12:00', alasan: '', dataJenis: 'alamat', dataBaru: '', lampiran: null });
+  const [f, setF] = useState({ mulai: new Date(), selesai: new Date(), tanggal: new Date(), jamMulai: '08:00', jamSelesai: '12:00', alasan: '', dataJenis: 'alamat', dataBaru: '', lampiran: null, kategori: 'transport', jumlah: '', rekanId: '', shiftTujuan: '' });
   const [busy, setBusy] = useState(false);
   const set = (k, v) => setF((x) => ({ ...x, [k]: v }));
   const has = (k) => !!j && j.fields.includes(k);
   const hari = has('rentang') ? hariKerja(f.mulai, f.selesai, master.hariLibur) : 1;
+  const [rekan, setRekan] = useState([]);
+  useEffect(() => { if (j && j.fields.includes('rekan')) api.colleagues().then(setRekan).catch(() => {}); }, [j && j.id]); // eslint-disable-line react-hooks/exhaustive-deps
 
   async function pilihLampiran() {
     const r = await tanpaKunci(() => ImagePicker.launchImageLibraryAsync({ quality: 0.6 }));
@@ -85,11 +89,17 @@ export default function FormPengajuanScreen({ route, navigation }) {
     if (has('rentang') && hari < 1) return err('Rentang tanggal tidak mengandung hari kerja.');
     if (j.kuota && hari > data.kuota.sisa) return err(`Sisa kuota cuti ${data.kuota.sisa} hari, pengajuan ${hari} hari.`);
     if (j.lampiranWajib && !f.lampiran) return err('Lampiran wajib untuk jenis ini.');
+    if (has('klaim') && !(Number(f.jumlah) >= 1)) return err('Jumlah klaim wajib diisi.');
+    if (has('rekan') && !f.rekanId) return err('Pilih rekan untuk tukar shift.');
+    if (has('shiftTujuan') && !f.shiftTujuan) return err('Pilih shift tujuan.');
     const d = { alasan: f.alasan.trim() };
     if (has('rentang')) Object.assign(d, { mulai: ymd(f.mulai), selesai: ymd(f.selesai), hari });
     if (has('tanggal')) d.tanggal = ymd(f.tanggal);
     if (has('jam')) Object.assign(d, { jamMulai: f.jamMulai, jamSelesai: f.jamSelesai });
     if (has('dataPribadi')) Object.assign(d, { dataJenis: DATA.find((x) => x[0] === f.dataJenis)[1], dataBaru: f.dataBaru.trim() });
+    if (has('klaim')) Object.assign(d, { kategori: f.kategori, jumlah: Number(f.jumlah) });
+    if (has('rekan')) d.rekanId = f.rekanId;
+    if (has('shiftTujuan')) d.shiftTujuan = f.shiftTujuan;
     if (f.lampiran) d.lampiran = f.lampiran;
     setBusy(true);
     try {
@@ -136,6 +146,20 @@ export default function FormPengajuanScreen({ route, navigation }) {
             <Pilih label="Data yang diubah" value={f.dataJenis} onChange={(v) => set('dataJenis', v)} options={DATA} />
             <Field label="Data baru" value={f.dataBaru} onChangeText={(v) => set('dataBaru', v)} />
           </>
+        )}
+        {has('klaim') && (
+          <>
+            <Pilih label="Kategori" value={f.kategori} onChange={(v) => set('kategori', v)} options={KATEGORI} />
+            <Field label="Jumlah (Rp)" value={f.jumlah} onChangeText={(v) => set('jumlah', v.replace(/\D/g, ''))} keyboardType="number-pad" />
+          </>
+        )}
+        {has('rekan') && (
+          <Pilih label="Tukar dengan" value={f.rekanId} onChange={(v) => set('rekanId', v)}
+            options={[['', 'Pilih rekan…'], ...rekan.map((r) => [r.id, r.nama])]} />
+        )}
+        {has('shiftTujuan') && (
+          <Pilih label="Shift tujuan" value={f.shiftTujuan} onChange={(v) => set('shiftTujuan', v)}
+            options={[['', 'Pilih shift…'], ...master.shifts.map((s) => [s.id, `${s.nama} (${s.mulai}–${s.selesai})`])]} />
         )}
         <Field label="Alasan" value={f.alasan} onChangeText={(v) => set('alasan', v)} multiline placeholder="Tulis alasan singkat" />
         {j.lampiranWajib && (

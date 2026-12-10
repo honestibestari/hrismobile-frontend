@@ -1,8 +1,11 @@
 import React, { useEffect, useRef, useState } from 'react';
+import * as Location from 'expo-location';
 import { View, Text, Alert } from 'react-native';
 import { Screen, H1, Mut, Field, Btn, Card, ListItem, Sw, SectionHead } from '../ui';
 import { C, F } from '../theme';
 import { useApp } from '../store';
+
+const JEDA = 300; // ms sebelum dikirim ke server; isi 0 untuk simpan seketika
 
 const Toggle = ({ label, sub, value, onChange, last }) => (
   <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12, paddingVertical: 13, borderBottomWidth: last ? 0 : 1, borderBottomColor: C.line }}>
@@ -41,7 +44,7 @@ export default function HRPengaturanScreen(props) {
   return <Form {...props} />;
 }
 
-// Master data lokasi, geofence, dan aturan. Tersimpan otomatis ke master dan langsung dipakai layar absen.
+// Master data lokasi, geofence, dan aturan. Setiap perubahan langsung diperbarui ke database.
 function Form({ navigation }) {
   const { master, saveMaster, logout, user } = useApp();
   const l0 = master.lokasi[0] || {};
@@ -51,42 +54,115 @@ function Form({ navigation }) {
   const [lembur, setLembur] = useState(String(master.aturanLembur.minMenit));
   const [tol, setTol] = useState(String(master.aturanAbsen.toleransiMenit));
   const [galat, setGalat] = useState('');
+  const [status, setStatus] = useState(''); // '', 'menyimpan', 'tersimpan'
   const set = (k) => (v) => setLok((x) => ({ ...x, [k]: v }));
+  const hidup = useRef(true);
 
-  // --- Simpan otomatis ---
+  // --- Ambil lokasi HP ---
+  // manual=true : tombol ditekan (selalu menimpa dan menampilkan pesan error).
+  // manual=false: otomatis saat halaman dibuka (hanya jika koordinat masih kosong).
+  const [mencari, setMencari] = useState(false);
+  const sedangCari = useRef(false);
+
+  const ambilLokasiSaya = async (manual = false) => {
+    if (sedangCari.current) return;
+    if (!manual && lok.lat && lok.lng) return; // jangan timpa data tersimpan saat otomatis
+    sedangCari.current = true;
+    if (hidup.current) setMencari(true);
+    try {
+      const { status: izin } = await Location.requestForegroundPermissionsAsync();
+      if (izin !== 'granted') {
+        if (manual) Alert.alert('Izin Lokasi', 'Aktifkan izin lokasi di pengaturan HP untuk mengisi koordinat kantor.');
+        return;
+      }
+      if (!(await Location.hasServicesEnabledAsync())) {
+        if (manual) Alert.alert('GPS mati', 'Nyalakan GPS / layanan lokasi di HP Anda.');
+        return;
+      }
+
+      let pos;
+      try {
+        pos = await Location.getCurrentPositionAsync({ accuracy: Location.Accuracy.High });
+      } catch {
+        pos = await Location.getLastKnownPositionAsync(); // cadangan
+      }
+      if (!pos) {
+        if (manual) Alert.alert('Gagal', 'Tidak bisa mengambil lokasi saat ini.');
+        return;
+      }
+      if (!hidup.current) return;
+
+      setLok((old) => ({
+        ...old,
+        lat: String(pos.coords.latitude),
+        lng: String(pos.coords.longitude),
+      }));
+    } catch (e) {
+      if (manual) Alert.alert('Gagal', 'Tidak bisa mengambil lokasi saat ini.');
+    } finally {
+      sedangCari.current = false;
+      if (hidup.current) setMencari(false);
+    }
+  };
+
+  // Otomatis saat halaman dibuka
+  useEffect(() => { ambilLokasiSaya(false); }, []); // eslint-disable-line react-hooks/exhaustive-deps
+
+  // --- Simpan otomatis ke database ---
+  const sedangKirim = useRef(false);
   const simpanRef = useRef(saveMaster); simpanRef.current = saveMaster;
-  const terakhir = useRef(JSON.stringify([lok, ab, lembur, tol])); // isian yang sudah tersimpan
-  const tunda = useRef(null);                                       // { patch, kini } yang menunggu disimpan
+  const terakhir = useRef(JSON.stringify([lok, ab, lembur, tol])); // yang sudah ada di database
+  const tunda = useRef(null); // { patch, kini } yang menunggu dikirim
 
+  // Kirim satu per satu; selama masih ada perubahan baru, terus kirim yang terbaru
   const kirim = async () => {
-    const p = tunda.current;
-    if (!p) return;
-    tunda.current = null;
-    await simpanRef.current(p.patch);
-    terakhir.current = p.kini;
+    if (sedangKirim.current) return;
+    sedangKirim.current = true;
+    try {
+      while (tunda.current) {
+        const p = tunda.current;
+        if (hidup.current) setStatus('menyimpan');
+        try {
+          await simpanRef.current(p.patch);
+          terakhir.current = p.kini;
+          if (tunda.current === p) tunda.current = null; // hapus hanya jika tidak ada perubahan lebih baru
+          if (hidup.current) { setStatus('tersimpan'); setGalat(''); }
+        } catch (e) {
+          if (hidup.current) { setStatus(''); setGalat('Gagal menyimpan, periksa koneksi'); }
+          break; // data tetap di tunda, dicoba lagi saat ada perubahan berikutnya
+        }
+      }
+    } finally {
+      sedangKirim.current = false;
+    }
   };
 
   useEffect(() => {
     const kini = JSON.stringify([lok, ab, lembur, tol]);
     if (kini === terakhir.current) { tunda.current = null; setGalat(''); return; }
     const r = susun(master, lok, ab, lembur, tol);
-    if (r.err) { tunda.current = null; setGalat(r.err); return; } // isian belum valid: jangan simpan
+    if (r.err) { tunda.current = null; setGalat(r.err); return; } // belum valid: jangan simpan
     setGalat('');
     tunda.current = { patch: r.patch, kini };
-    const t = setTimeout(async () => {
-      try { await kirim(); } catch (e) { setGalat('Gagal menyimpan, coba lagi'); }
-    }, 700);
+    const t = setTimeout(kirim, JEDA);
     return () => clearTimeout(t);
   }, [lok, ab, lembur, tol]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  // Keluar dari layar sebelum jeda 700 ms selesai: simpan sisanya
-  useEffect(() => () => { kirim().catch(() => {}); }, []); // eslint-disable-line react-hooks/exhaustive-deps
+  // Keluar layar: kirim sisa yang belum tersimpan
+  useEffect(() => {
+    hidup.current = true;
+    return () => { hidup.current = false; kirim(); };
+  }, []); // eslint-disable-line react-hooks/exhaustive-deps
 
   return (
     <Screen>
       <H1>Pengaturan</H1>
       <Mut style={{ marginTop: -4, color: galat ? C.bad : C.mut }}>
-        {galat ? `Belum disimpan: ${galat}` : 'Pengaturan berlaku untuk seluruh karyawan.'}
+        {galat
+          ? `Belum disimpan: ${galat}`
+          : status === 'menyimpan' ? 'Menyimpan…'
+          : status === 'tersimpan' ? 'Tersimpan ✓'
+          : 'Perubahan tersimpan otomatis dan berlaku untuk seluruh karyawan.'}
       </Mut>
 
       <SectionHead title="Lokasi kantor" />
@@ -100,6 +176,10 @@ function Form({ navigation }) {
           <Field style={{ flex: 1 }} label="Latitude" value={lok.lat} onChangeText={set('lat')} keyboardType="numbers-and-punctuation" />
           <Field style={{ flex: 1 }} label="Longitude" value={lok.lng} onChangeText={set('lng')} keyboardType="numbers-and-punctuation" />
         </View>
+        <Btn
+          title={mencari ? 'Mengambil lokasi…' : 'Gunakan Lokasi Saya'}
+          onPress={() => ambilLokasiSaya(true)}
+        />
       </Card>
 
       <SectionHead title="Aturan absensi" />

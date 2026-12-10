@@ -49,7 +49,7 @@ export function AppProvider({ children }) {
       try { const raw = await AsyncStorage.getItem(SK); ses = raw ? JSON.parse(raw) : {}; } catch (e) { ses = {}; }
       const masuk = !!(ses.user && api.hasToken()); // tanpa token = harus login ulang
       patch({ user: masuk ? ses.user : null, pin: masuk ? ses.pin || null : null, ready: true, unlocked: false });
-      if (masuk) refresh(ses.user).catch(() => {});
+      if (masuk) { refresh(ses.user).catch(() => {}); api.registerPush().catch(() => {}); }
     })();
   }, [patch, refresh]);
 
@@ -67,6 +67,7 @@ export function AppProvider({ children }) {
       const u = await api.login(email, pw);
       patch({ user: u, pin: null, unlocked: false, error: null });
       try { await refresh(u); } catch (e) { /* login tetap berhasil; error tampil di Beranda */ }
+      api.registerPush().catch(() => {});
     },
     setPin: (pin) => patch({ pin, unlocked: true }),
     unlock: () => patch({ unlocked: true }),

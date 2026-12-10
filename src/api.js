@@ -20,10 +20,10 @@ const JENIS_PENGAJUAN = [
   { id: 'keluar', nama: 'Izin Keluar Kantor', grup: 'izin', ikon: 'map-pin', desk: 'Keluar sementara saat jam kerja', hrOnly: true, fields: ['tanggal', 'jam'] },
   { id: 'wfh', nama: 'Absen Online (WFH)', grup: 'absen', ikon: 'home', desk: 'Bekerja dari rumah', hrOnly: true, fields: ['tanggal'] },
   { id: 'perdin', nama: 'Dinas Luar', grup: 'absen', ikon: 'briefcase', desk: 'Perjalanan dinas atau ke luar kota', fields: ['rentang'] },
-  { id: 'tukar', nama: 'Tukar Shift', grup: 'umum', ikon: 'repeat', desk: 'Tukar jadwal dengan rekan satu tim', fields: ['tanggal'] },
-  { id: 'shift', nama: 'Ganti Shift', grup: 'umum', ikon: 'calendar', desk: 'Pindah ke jadwal shift lain', fields: ['rentang'] },
+  { id: 'tukar', nama: 'Tukar Shift', grup: 'umum', ikon: 'repeat', desk: 'Tukar jadwal dengan rekan satu tim', fields: ['tanggal', 'rekan'] },
+  { id: 'shift', nama: 'Ganti Shift', grup: 'umum', ikon: 'calendar', desk: 'Pindah ke jadwal shift lain', fields: ['rentang', 'shiftTujuan'] },
   { id: 'koreksi', nama: 'Koreksi Absen', grup: 'umum', ikon: 'edit-3', desk: 'Perbaiki jam absen yang keliru', hrOnly: true, fields: ['tanggal', 'jam'] },
-  { id: 'klaim', nama: 'Klaim Reimbursement', grup: 'umum', ikon: 'credit-card', desk: 'Biaya transport, kesehatan, atau dinas', hrOnly: true, lampiranWajib: true, fields: ['tanggal'] },
+  { id: 'klaim', nama: 'Klaim Reimbursement', grup: 'umum', ikon: 'credit-card', desk: 'Biaya transport, kesehatan, atau dinas', hrOnly: true, lampiranWajib: true, fields: ['tanggal', 'klaim'] },
   { id: 'skk', nama: 'Surat Keterangan Kerja', grup: 'umum', ikon: 'file-text', desk: 'Untuk bank, visa, atau keperluan lain', hrOnly: true, fields: [] },
   { id: 'data', nama: 'Ubah Data Pribadi', grup: 'umum', ikon: 'user', desk: 'Alamat, rekening, kontak darurat', hrOnly: true, fields: ['dataPribadi'] },
   { id: 'lembur', nama: 'Pengajuan Lembur', grup: 'lembur', ikon: 'briefcase', desk: 'Lembur terencana', hrOnly: true, fields: ['tanggal', 'jam'] },
@@ -69,7 +69,7 @@ const hm = (s) => (!s ? null : String(s).length > 5 ? String(s).slice(11, 16) : 
 
 const mapAbsen = (a, userId) => ({
   id: a.id, userId, date: day(a.date), in: hm(a.clock_in), out: hm(a.clock_out),
-  lembur: 0, // backend belum menghitung lembur
+  lembur: a.overtime_minutes || 0,
   status: statusAbsen(a.status), note: a.note || null, perluKoreksi: !!(a.correction && a.correction.required),
 });
 
@@ -94,7 +94,7 @@ function mapRequest(r, me) {
     data: {
       ...(r.details || {}),
       jamMulai: r.details && r.details.start_time, jamSelesai: r.details && r.details.end_time,
-      dataJenis: r.details && r.details.field, dataBaru: r.details && r.details.new_value,
+      dataJenis: r.details && (LABEL_DATA[r.details.field] || r.details.field), dataBaru: r.details && r.details.new_value,
       tanggal: day(r.start_date), mulai: day(r.start_date), selesai: day(r.end_date),
       hari: r.working_days == null ? undefined : r.working_days, alasan: r.reason || '',
       ...(lampiran ? { lampiran } : {}),
@@ -103,6 +103,9 @@ function mapRequest(r, me) {
     note: ditolak ? ditolak.note : undefined,
   };
 }
+
+const FIELD_DATA = { Alamat: 'address', 'Nomor telepon': 'phone', Email: 'email', Rekening: 'bank_account', 'Kontak darurat': 'emergency_contact' };
+const LABEL_DATA = Object.fromEntries(Object.entries(FIELD_DATA).map(([k, v]) => [v, k]));
 
 const mapDok = (d) => ({
   id: d.id, jenis: d.kind, periode: d.period, label: d.label, nama: d.name,
@@ -214,6 +217,7 @@ async function muatUser(base = {}) {
     userId: base.id,                            // id akun login
     employeeId: base.employee_id || p.id,
     nama: p.name,
+    foto: p.photo_url || null,
     email: p.contact && p.contact.email,
     role: roles.includes('hr') ? 'hr' : (p.is_approver || roles.includes('approver')) ? 'approver' : 'employee',
     roles,
@@ -264,6 +268,14 @@ async function timDetailTerbatas(id) {
 
 /* ------------------------------ API ------------------------------ */
 
+// Koreksi absen memerlukan id absensi; dicari dari riwayat bulan pada tanggal yang dipilih
+async function idAbsen(tanggal) {
+  const r = await request('/attendance/history', { query: { month: String(tanggal).slice(0, 7), per_page: 100 } });
+  const a = (r.data || []).find((x) => x.date === tanggal);
+  if (!a) throw new Error('Tidak ada data absensi pada tanggal itu. Koreksi hanya untuk tanggal yang sudah tercatat.');
+  return a.id;
+}
+
 const real = {
   /* ---------- Sesi ---------- */
   init,
@@ -308,9 +320,24 @@ const real = {
 
   /* ---------- Profil ---------- */
   async updateProfile(p) {
-    if (p.foto !== undefined) throw new Error('Foto profil belum tersedia di server.');
-    const r = await request('/me', { method: 'PATCH', body: { phone: p.telepon, email: p.email } });
-    return { telepon: r.contact && r.contact.phone, email: r.contact && r.contact.email };
+    const hasil = {};
+    if (p.foto !== undefined) {
+      if (p.foto === null) {
+        await request('/me/photo', { method: 'DELETE' });
+        hasil.foto = null;
+      } else if (lokal(p.foto)) {
+        const f = new FormData();
+        f.append('file', berkasForm(p.foto));
+        const r = await request('/me/photo', { method: 'PUT', form: f });
+        hasil.foto = r.photo_url;
+      }
+    }
+    if (p.telepon !== undefined || p.email !== undefined) {
+      const r = await request('/me', { method: 'PATCH', body: { phone: p.telepon, email: p.email } });
+      hasil.telepon = r.contact && r.contact.phone;
+      hasil.email = r.contact && r.contact.email;
+    }
+    return hasil;
   },
 
   /* ---------- Master ---------- */
@@ -411,7 +438,14 @@ const real = {
 
   /* ---------- Absensi ---------- */
   async clockIn(info) {
-    const r = await request('/attendance/clock-in', { method: 'POST', body: await ambilLokasi(info) });
+    const body = await ambilLokasi(info);
+    if (info && info.foto) {
+      const f = new FormData();
+      f.append('file', berkasForm(info.foto));
+      const up = await request('/uploads', { method: 'POST', form: f });
+      body.selfie_file_id = up.file_id;
+    }
+    const r = await request('/attendance/clock-in', { method: 'POST', body });
     const d = r.data || r;
     return {
       id: d.id, date: day(d.clock_in), in: hm(d.clock_in), out: null, lembur: 0,
@@ -430,20 +464,33 @@ const real = {
     const type = TYPE_TO_CODE[payload.jenisId];
     if (!type) throw new Error('Jenis pengajuan tidak dikenal.');
 
-    const { tanggal, mulai, selesai, hari, alasan, lampiran, ...rest } = payload.data || {};
+    const {
+      tanggal, mulai, selesai, hari, alasan, lampiran,
+      dataJenis, dataBaru, kategori, jumlah, rekanId, shiftTujuan, ...rest
+    } = payload.data || {};
 
     const jamMulai = rest.jamMulai ?? rest.jam_mulai ?? rest.start_time;
     const jamSelesai = rest.jamSelesai ?? rest.jam_selesai ?? rest.end_time;
     delete rest.jamMulai; delete rest.jam_mulai; delete rest.jamSelesai; delete rest.jam_selesai;
     if (rest.tujuan !== undefined && rest.destination === undefined) { rest.destination = rest.tujuan; delete rest.tujuan; }
 
+    // Field khusus tiap jenis, sesuai yang diwajibkan backend
+    const extra = {};
+    if (type === 'personal_data_change') { extra.field = FIELD_DATA[dataJenis] || dataJenis; extra.new_value = dataBaru; }
+    if (type === 'reimbursement') { extra.category = kategori; extra.amount = jumlah; }
+    if (type === 'employment_letter') extra.purpose = alasan;
+    if (type === 'business_trip' && !rest.destination) extra.destination = alasan;
+    if (type === 'shift_swap') extra.partner_employee_id = rekanId;
+    if (type === 'shift_change') extra.target_shift = shiftTujuan;
+    if (type === 'attendance_correction') extra.attendance_id = await idAbsen(mulai || tanggal);
+
     const details = {
       ...rest,
+      ...extra,
       ...(jamMulai ? { start_time: jamMulai } : {}),
       ...(jamSelesai ? { end_time: jamSelesai } : {}),
     };
 
-    // Lampiran: unggah dulu lewat POST /uploads, lalu kirim file_id-nya bersama pengajuan
     let attachment_ids;
     if (lokal(lampiran)) {
       const f = new FormData();
@@ -460,16 +507,6 @@ const real = {
         reason: alasan || undefined, details, ...(attachment_ids ? { attachment_ids } : {}),
       },
     });
-    return mapRequest(r.data);
-  },
-
-  async cancelRequest(id) {
-    const r = await request(`/requests/${id}/cancel`, { method: 'POST' });
-    return mapRequest(r.data);
-  },
-
-  async requestDetail(id) {
-    const r = await request(`/requests/${id}`);
     return mapRequest(r.data);
   },
 
@@ -559,6 +596,30 @@ const real = {
       method: 'POST', body: { note: note ? String(note).trim() : undefined },
     });
     return r.data;
+  },
+
+  async colleagues() {
+    const r = await request('/colleagues');
+    return (r.data || []).map((e) => ({ id: e.id, nama: e.name, departemen: e.department }));
+  },
+
+  // Daftarkan token push ke server. Aman dipanggil berulang; gagal diam-diam bila tidak didukung.
+  async registerPush() {
+    try {
+      const Notifications = require('expo-notifications');
+      let { status } = await Notifications.getPermissionsAsync();
+      if (status !== 'granted') status = (await Notifications.requestPermissionsAsync()).status;
+      if (status !== 'granted') return;
+      const tok = await Notifications.getDevicePushTokenAsync(); // token FCM (backend memakai firebase-admin)
+      const device = await getDevice();
+      if (!tok || !tok.data || !['android', 'ios'].includes(device.platform)) return;
+      await request('/devices', {
+        method: 'POST',
+        body: { device_id: device.id, platform: device.platform, push_token: String(tok.data), push_enabled: true },
+      });
+    } catch (e) {
+      console.warn('[push] dilewati:', e && e.message ? e.message : e);
+    }
   },
 
   /* ---------- Notifikasi ---------- */
