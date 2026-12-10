@@ -41,6 +41,7 @@ import NotifScreen from './screens/NotifScreen';
 import InfoScreen from './screens/InfoScreen';
 import UbahProfilScreen from './screens/UbahProfilScreen';
 import GantiPasswordScreen from './screens/GantiPasswordScreen';
+import LupaPasswordScreen from './screens/LupaPasswordScreen';
 
 const Stack = createNativeStackNavigator();
 const Tab = createBottomTabNavigator();
@@ -173,6 +174,7 @@ export default function Navigation() {
       {!user ? (
         <Stack.Navigator screenOptions={{ headerShown: false }}>
           <Stack.Screen name="Login" component={LoginScreen} />
+          <Stack.Screen name="LupaPassword" component={LupaPasswordScreen} />
         </Stack.Navigator>
       ) : user.mustChangePassword ? ( // password awal dari HR wajib diganti sebelum buat PIN
         <Stack.Navigator screenOptions={{ headerShown: false }}>

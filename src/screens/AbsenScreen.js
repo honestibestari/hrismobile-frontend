@@ -20,7 +20,7 @@ const MSG = {
 };
 export default function AbsenScreen({ route, navigation }) {
   const mode = route.params.mode;
-  const { master, clockIn, clockOut } = useApp();
+  const { master, data, clockIn, clockOut } = useApp();
   const [loc, setLoc] = useState({ s: 'loading' });
   const [foto, setFoto] = useState(null);
   const [done, setDone] = useState(null);
@@ -60,16 +60,20 @@ export default function AbsenScreen({ route, navigation }) {
     }
     setBusy(true);
     try {
-      setDone(mode === 'masuk'
-        ? await clockIn({
-            lat: loc.c.latitude,
-            lng: loc.c.longitude,
-            accuracy_m: loc.c.accuracy, // nama field harus accuracy_m, kalau tidak api.js mengirim 9999
-            is_mock: !!loc.c.mocked,
-            jarak: loc.d,
-            foto: uri,
-          })
-        : await clockOut());
+      if (mode === 'masuk') {
+        setDone(await clockIn({
+          lat: loc.c.latitude,
+          lng: loc.c.longitude,
+          accuracy_m: loc.c.accuracy,
+          is_mock: !!loc.c.mocked,
+          jarak: loc.d,
+          foto: uri,
+        }));
+      } else {
+        const masuk = data && data.today ? data.today.in : null; // jam masuk tadi, diambil sebelum absen pulang
+        const r = await clockOut();
+        setDone({ ...r, in: r.in || masuk });
+      }
     } catch (e) { Alert.alert('Gagal', e.message); }
     setBusy(false);
   }
@@ -88,7 +92,7 @@ export default function AbsenScreen({ route, navigation }) {
             <Mut>{hari(new Date())}, {tgl(new Date())}</Mut>
           </View>
           <Card style={{ paddingVertical: 4 }}>
-            <Row><Mut>Absen masuk</Mut><T b>{done.in}</T></Row>
+            <Row><Mut>Absen masuk</Mut><T b>{done.in || '—'}</T></Row>
             {mode === 'keluar' && <Row><Mut>Absen pulang</Mut><T b>{done.out}</T></Row>}
             <Row last><Mut>Status</Mut><T b style={{ color: done.status === 'HADIR' ? C.ok : C.clay }}>{done.status}</T></Row>
           </Card>

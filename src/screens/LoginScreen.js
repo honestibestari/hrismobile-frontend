@@ -7,7 +7,7 @@ import { LightBar, Logo, Field, Btn, Mut, Tap } from '../ui';
 import { C, F, GRAD_LOGIN } from '../theme';
 import { useApp } from '../store';
 
-export default function LoginScreen() {
+export default function LoginScreen({ navigation }) {
   const { login } = useApp();
   const { top, bottom } = useSafeAreaInsets();
   const scrollRef = useRef(null);
@@ -75,7 +75,9 @@ export default function LoginScreen() {
               </View>
             ) : null}
             <Btn title={busy ? 'Memproses…' : 'Masuk'} onPress={masuk} disabled={busy} style={{ minHeight: 52 }} />
-            <Mut style={{ textAlign: 'center' }}>Lupa kata sandi? Hubungi HR perusahaan.</Mut>
+            <Tap onPress={() => navigation.navigate('LupaPassword')} style={{ alignItems: 'center', paddingVertical: 10 }}>
+              <Text style={{ fontFamily: F.sansS, fontSize: 13.5, color: C.blue }}>Lupa kata sandi?</Text>
+            </Tap>
           </View>
         </ScrollView>
       </KeyboardAvoidingView>
