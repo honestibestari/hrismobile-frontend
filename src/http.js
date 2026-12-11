@@ -165,7 +165,12 @@ function refreshSession() {
 
 function toError(status, data) {
   const e = (data && typeof data === 'object' && (data.error || data)) || {};
-  return new ApiError(status, e.code, e.message || `Error ${status}`, e.fields || e.details);
+  const err = new ApiError(status, e.code, e.message || `Error ${status}`, e.fields || e.details);
+  // Info tambahan dari server, misalnya saat absen di luar radius:
+  // details = { distance_m, radius_m }, alternatives = ['wfh', 'business_trip']
+  if (e.details) err.details = e.details;
+  if (Array.isArray(e.alternatives)) err.alternatives = e.alternatives;
+  return err;
 }
 
 async function requestInner(path, opts = {}) {

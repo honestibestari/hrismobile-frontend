@@ -64,8 +64,28 @@ const STATUS_ABSEN = {
 };
 const statusAbsen = (s) => STATUS_ABSEN[s] || String(s || '').toUpperCase();
 
-const day = (v) => (typeof v === 'string' ? v.slice(0, 10) : v || null); // Date ISO atau 'YYYY-MM-DD'
-const hm = (s) => (!s ? null : String(s).length > 5 ? String(s).slice(11, 16) : String(s)); // ISO atau 'HH:MM'
+// Timestamp ISO dari server bisa berakhiran +07:00 atau Z (UTC). Keduanya diubah ke jam WIB
+// supaya jam tidak mundur 7 jam. Nilai 'YYYY-MM-DD' dan 'HH:MM' dipakai apa adanya.
+const WIB_MS = 7 * 60 * 60 * 1000;
+const wibIso = (v) => {
+  const s = String(v);
+  if (s.length <= 10 || !/T\d{2}:\d{2}/.test(s)) return null;
+  const t = Date.parse(s);
+  return Number.isNaN(t) ? null : new Date(t + WIB_MS).toISOString(); // jam dinding WIB, ditulis dengan format ISO
+};
+const day = (v) => {
+  if (!v) return null;
+  if (typeof v !== 'string') return v;
+  const w = wibIso(v);
+  return (w || v).slice(0, 10);
+};
+const hm = (s) => {
+  if (!s) return null;
+  const str = String(s);
+  if (str.length <= 5) return str;
+  const w = wibIso(str);
+  return (w || str).slice(11, 16);
+};
 
 const mapAbsen = (a, userId) => ({
   id: a.id, userId, date: day(a.date), in: hm(a.clock_in), out: hm(a.clock_out),
@@ -450,6 +470,27 @@ const real = {
     const r = await request(`/documents/${encodeURIComponent(docId)}/link`);
     if (!r || !r.url) throw new Error('Tautan berkas tidak tersedia.');
     return r.url;
+  },
+
+  /* ---------- Jadwal ---------- */
+  // Jadwal shift per hari dari server (sudah termasuk Ganti/Tukar Shift yang disetujui dan hari libur).
+  // Mengembalikan null bila server belum punya endpoint ini, supaya layar memakai pola mingguan.
+  async jadwal(dari, sampai) {
+    let r;
+    try {
+      r = await request('/me/schedule', { query: { from: dari, to: sampai } });
+    } catch (e) {
+      if (e.status === 404) return null;
+      throw e;
+    }
+    return (r.data || []).map((x) => ({
+      date: x.date,
+      libur: x.shift === 'off',
+      nama: x.shift === 'off' ? (x.holiday_name || 'Libur') : (x.shift_name || x.shift),
+      mulai: x.start,
+      selesai: x.end,
+      sumber: x.source,
+    }));
   },
 
   /* ---------- Absensi ---------- */

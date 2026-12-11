@@ -74,7 +74,15 @@ export default function AbsenScreen({ route, navigation }) {
         const r = await clockOut();
         setDone({ ...r, in: r.in || masuk });
       }
-    } catch (e) { Alert.alert('Gagal', e.message); }
+    } catch (e) {
+      // Di luar radius: server menawarkan alternatif pengajuan, langsung tampilkan tombolnya
+      const alt = (e && e.alternatives) || [];
+      const tombol = [];
+      if (alt.includes('wfh')) tombol.push({ text: 'Ajukan WFH', onPress: () => navigation.navigate('FormPengajuan', { jenis: 'wfh' }) });
+      if (alt.includes('business_trip')) tombol.push({ text: 'Ajukan Dinas Luar', onPress: () => navigation.navigate('FormPengajuan', { jenis: 'perdin' }) });
+      if (tombol.length) Alert.alert('Di luar radius kantor', e.message, [...tombol, { text: 'Tutup', style: 'cancel' }]);
+      else Alert.alert('Gagal', e.message);
+    }
     setBusy(false);
   }
 
