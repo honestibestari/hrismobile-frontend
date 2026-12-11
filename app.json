@@ -28,7 +28,8 @@
       "expo-font",
       "@react-native-community/datetimepicker",
       "expo-sharing",
-      "expo-secure-store"
+      "expo-secure-store",
+      "./plugins/withNdkLongPathFix.js"
     ],
     "extra": {
       "eas": {
