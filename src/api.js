@@ -104,12 +104,16 @@ function mapRequest(r, me) {
   const steps = (r.steps || []).map(mapStep);
   const ditolak = steps.find((s) => s.status === 'rejected');
   const lampiran = r.attachments && r.attachments[0] ? r.attachments[0].name : undefined;
+  const lampiranList = (r.attachments || []).map((a) => ({
+    id: a.id, name: a.name, mime: a.mime, size: a.size, url: a.url || null,
+  }));
   return {
     id: r.id,
     userId: (r.employee && r.employee.id) || r.employee_id || (me && me.id),
     nama: (r.employee && r.employee.name) || (me && me.nama),
     jenisId: CODE_TO_TYPE[r.type] || r.type,
     jenisNama: r.type_name || r.type,
+    jumlahLampiran: r.attachment_count != null ? r.attachment_count : (r.attachments || []).length,
     hrOnly: (r.steps || []).length ? r.steps.every((s) => s.type === 'hr') : false,
     data: {
       ...(r.details || {}),
@@ -118,6 +122,7 @@ function mapRequest(r, me) {
       tanggal: day(r.start_date), mulai: day(r.start_date), selesai: day(r.end_date),
       hari: r.working_days == null ? undefined : r.working_days, alasan: r.reason || '',
       ...(lampiran ? { lampiran } : {}),
+      lampiranList,
     },
     steps, step: r.current_step, status: r.status, createdAt: r.created_at,
     note: ditolak ? ditolak.note : undefined,
@@ -217,13 +222,42 @@ function berkasForm(uri) { // bentuk file untuk FormData React Native
   return { uri, name, type };
 }
 const lokal = (v) => typeof v === 'string' && v !== '' && !/^https?:\/\//i.test(v);
+// Butuh expo-file-system (npx expo install expo-file-system). Dibuka saat dipakai saja.
+async function bacaBase64(uri) {
+  let FS;
+  try { FS = require('expo-file-system/legacy'); } catch (e) { FS = require('expo-file-system'); }
+  return FS.readAsStringAsync(uri, { encoding: 'base64' });
+}
+
+async function unggahBerkas({ uri, base64, mime, nama }) {
+  const type = mime || mimeDari(nama || uri || '');
+  const eks = Object.keys(MIME_EKS).find((k) => MIME_EKS[k] === type);
+  let name = nama || (uri || '').split('?')[0].split('/').pop() || 'berkas';
+  if (!/\.[a-z0-9]+$/i.test(name) && eks) name += `.${eks}`;
+
+  const kirimJson = async (b64) => {
+    const r = await request('/uploads', { method: 'POST', body: { file_base64: b64, file_name: name, file_mime: type } });
+    return r.file_id;
+  };
+
+  if (base64) return kirimJson(base64);
+  try {
+    const f = new FormData();
+    f.append('file', { uri, name, type });
+    const up = await request('/uploads', { method: 'POST', form: f });
+    return up.file_id;
+  } catch (e) {
+    if (e && e.status) throw e; // error dari server tidak diulang
+    return kirimJson(await bacaBase64(uri)); // gagal jaringan: coba lewat JSON
+  }
+}
 
 // Menerima objek lokasi dari expo-location (location / location.coords) atau bentuk sederhana
 function lokasi(info = {}) {
   const c = info.coords || info;
   const lat = c.lat ?? c.latitude;
   const lng = c.lng ?? c.longitude;
-  const acc = info.accuracy_m ?? c.accuracy_m ?? c.accuracy ?? c.akurasi;
+  const acc = info.accuracy_m ?? c.accuracy_m ?? c.accuracy ?? c.akurasi ?? info.acc;
   const palsu = info.is_mock ?? info.isMock ?? info.mocked ?? c.mocked ?? false;
   if (typeof lat !== 'number' || typeof lng !== 'number') {
     throw new Error('Lokasi belum tersedia. Aktifkan GPS lalu coba lagi.');
@@ -362,9 +396,15 @@ const real = {
         await request('/me/photo', { method: 'DELETE' });
         hasil.foto = null;
       } else if (lokal(p.foto)) {
-        const f = new FormData();
-        f.append('file', berkasForm(p.foto));
-        const r = await request('/me/photo', { method: 'PUT', form: f });
+        let r;
+        try {
+          const f = new FormData();
+          f.append('file', berkasForm(p.foto));
+          r = await request('/me/photo', { method: 'PUT', form: f });
+        } catch (e) {
+          if (e && e.status) throw e;
+          r = await request('/me/photo', { method: 'PUT', body: { file_base64: await bacaBase64(p.foto), file_name: 'foto.jpg', file_mime: 'image/jpeg' } });
+        }
         hasil.foto = r.photo_url;
       }
     }
@@ -496,11 +536,8 @@ const real = {
   /* ---------- Absensi ---------- */
   async clockIn(info) {
     const body = await ambilLokasi(info);
-    if (info && info.foto) {
-      const f = new FormData();
-      f.append('file', berkasForm(info.foto));
-      const up = await request('/uploads', { method: 'POST', form: f });
-      body.selfie_file_id = up.file_id;
+    if (info && (info.foto || info.fotoB64)) {
+      body.selfie_file_id = await unggahBerkas({ uri: info.foto, base64: info.fotoB64, mime: 'image/jpeg', nama: 'selfie.jpg' });
     }
     const r = await request('/attendance/clock-in', { method: 'POST', body });
     const d = r.data || r;
@@ -522,7 +559,7 @@ const real = {
     if (!type) throw new Error('Jenis pengajuan tidak dikenal.');
 
     const {
-      tanggal, mulai, selesai, hari, alasan, lampiran,
+      tanggal, mulai, selesai, hari, alasan, lampiran, lampiranNama, lampiranB64, lampiranMime,
       dataJenis, dataBaru, kategori, jumlah, rekanId, shiftTujuan, ...rest
     } = payload.data || {};
 
@@ -550,10 +587,7 @@ const real = {
 
     let attachment_ids;
     if (lokal(lampiran)) {
-      const f = new FormData();
-      f.append('file', berkasForm(lampiran));
-      const up = await request('/uploads', { method: 'POST', form: f });
-      attachment_ids = [up.file_id];
+      attachment_ids = [await unggahBerkas({ uri: lampiran, base64: lampiranB64, mime: lampiranMime, nama: lampiranNama })];
     }
 
     const r = await request('/requests', {
@@ -655,6 +689,32 @@ const real = {
     return r.data;
   },
 
+  async requestDetail(id) {
+    const r = await request(`/requests/${id}`);
+    return mapRequest(r.data);
+  },
+
+  // URL bertanda tangan hanya berlaku 5 menit, jadi diambil baru saat lampiran dibuka
+  async urlLampiran(requestId, fileId) {
+    const r = await request(`/requests/${requestId}`);
+    const f = ((r.data && r.data.attachments) || []).find((x) => x.id === fileId);
+    if (!f || !f.url) throw new Error('Lampiran tidak tersedia.');
+    return f.url;
+  },
+
+  async detailAbsen(id) {
+    const r = await request(`/attendance/${id}`);
+    const d = r.data || r;
+    return {
+      id: d.id, date: day(d.date), in: hm(d.clock_in), out: hm(d.clock_out),
+      status: statusAbsen(d.status),
+      jarak: d.distance_m == null ? null : Math.round(Number(d.distance_m)),
+      akurasi: d.accuracy_m == null ? null : Math.round(Number(d.accuracy_m)),
+      lokasiNama: d.office_name || null, nama: d.employee_name || null,
+      selfieUrl: d.selfie_url || null,
+    };
+  },
+
   async colleagues() {
     const r = await request('/colleagues');
     return (r.data || []).map((e) => ({ id: e.id, nama: e.name, departemen: e.department }));
@@ -714,12 +774,27 @@ const real = {
 
   /* ---------- HR: dokumen ---------- */
   async addDokumen(employeeId, doc) { // doc: { jenis:'slip'|'kontrak', periode, label, nama, uri, mime }
-    const f = new FormData();
-    f.append('kind', doc.jenis);
-    f.append('label', doc.label || '');
-    if (doc.periode) f.append('period', doc.periode);
-    f.append('file', { uri: doc.uri, name: doc.nama || 'berkas', type: doc.mime || 'application/pdf' });
-    const r = await request(`/employees/${employeeId}/documents`, { method: 'POST', form: f });
+    const jalur = `/employees/${employeeId}/documents`;
+    const nama = doc.nama || 'berkas';
+    const tipe = doc.mime || mimeDari(nama);
+    let r;
+    try {
+      const f = new FormData();
+      f.append('kind', doc.jenis);
+      f.append('label', doc.label || '');
+      if (doc.periode) f.append('period', doc.periode);
+      f.append('file', { uri: doc.uri, name: nama, type: tipe });
+      r = await request(jalur, { method: 'POST', form: f });
+    } catch (e) {
+      if (e && e.status) throw e;
+      r = await request(jalur, {
+        method: 'POST',
+        body: {
+          kind: doc.jenis, label: doc.label || '', ...(doc.periode ? { period: doc.periode } : {}),
+          file_base64: await bacaBase64(doc.uri), file_name: nama, file_mime: tipe,
+        },
+      });
+    }
     return mapDok(r.data);
   },
   async deleteDokumen(employeeId, docId) {

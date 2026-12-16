@@ -1,49 +1,19 @@
 import React, { useEffect, useState } from 'react';
-import { View, Text, Modal } from 'react-native';
+import { View, Alert } from 'react-native';
 import { Feather } from '@expo/vector-icons';
-import { Screen, Header, H1, Mut, Card, StatRow, Tabs, ListItem, Badge, IconTile, Pr, ReqCard, Empty } from '../ui';
+import { Screen, H1, Mut, Card, StatRow, Tabs, ListItem, Badge, ReqCard, Empty } from '../ui';
 import { C, F } from '../theme';
 import { useApp } from '../store';
-import { durasi, hari, toMin, shiftOf } from '../util';
-import { Alert } from 'react-native';
+import { durasi, hari } from '../util';
+import DetailAbsen from '../DetailAbsen';
 
 const BLN = ['Jan', 'Feb', 'Mar', 'Apr', 'Mei', 'Jun', 'Jul', 'Agu', 'Sep', 'Okt', 'Nov', 'Des'];
 const label = (s) => { const d = new Date(s + 'T00:00:00'); return `${hari(s)}, ${d.getDate()} ${BLN[d.getMonth()]}`; };
 const warna = (st) => (st === 'HADIR' ? [C.ok] : [C.clay]);
 const nama = (st) => (st === 'HADIR' ? 'Hadir' : 'Terlambat');
 
-// Detail satu hari absensi (sama dengan layar "Detail absensi" di HTML)
-function DetailAbsen({ x, master, onClose }) {
-  const dur = x.out ? durasi(toMin(x.out) - toMin(x.in)) : 'Berjalan';
-  const sh = x.shiftNama ? { nama: x.shiftNama, mulai: x.shiftMulai, selesai: x.shiftSelesai } : shiftOf(master, new Date(x.date + 'T00:00:00'));
-  const lok = x.lokasiNama || (master.lokasi[0] && master.lokasi[0].nama) || '—';
-  return (
-    <Modal visible animationType="slide" onRequestClose={onClose}>
-      <Screen>
-        <Header title="Detail absensi" onBack={onClose} />
-        <Card style={{ flexDirection: 'row', alignItems: 'center', gap: 12 }}>
-          <IconTile icon="clock" />
-          <View style={{ flex: 1 }}>
-            <Text style={{ fontFamily: F.sansB, fontSize: 14, color: C.ink }}>{label(x.date)}</Text>
-            <Mut>{sh ? `${sh.nama}${sh.mulai ? ` · ${sh.mulai} – ${sh.selesai}` : ''}` : 'Tanpa jadwal shift'}</Mut>
-          </View>
-          <Badge label={nama(x.status)} color={warna(x.status)[0]} />
-        </Card>
-        <Card>
-          <Pr l="Jam masuk" v={x.in} />
-          <Pr l="Jam pulang" v={x.out || '—'} />
-          <Pr l="Durasi kerja" v={dur} />
-          <Pr l="Lokasi" v={`${lok}${x.jarak != null ? ` · ${x.jarak} m` : ''}`} />
-          <Pr l="Foto selfie" v={master.aturanAbsen.wajibSelfie ? 'Terverifikasi' : 'Tidak diwajibkan'} />
-          {x.lembur ? <Pr l="Catatan" v={`Lembur ${durasi(x.lembur)}`} /> : null}
-        </Card>
-      </Screen>
-    </Modal>
-  );
-}
-
 export default function RiwayatScreen({ route }) {
-  const { data, master, cancel } = useApp();
+  const { data, cancel } = useApp();
   const [seg, setSeg] = useState(route?.params?.seg || 'absen');
   useEffect(() => { if (route?.params?.seg) setSeg(route.params.seg); }, [route?.params?.seg]);
   const [det, setDet] = useState(null);
@@ -84,7 +54,7 @@ export default function RiwayatScreen({ route }) {
           ))}
         </>
       )}
-      {det && <DetailAbsen x={det} master={master} onClose={() => setDet(null)} />}
+      {det && <DetailAbsen x={det} onClose={() => setDet(null)} />}
     </Screen>
   );
 }

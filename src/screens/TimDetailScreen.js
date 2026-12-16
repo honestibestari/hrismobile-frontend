@@ -1,18 +1,20 @@
 import React, { useEffect, useState } from 'react';
 import { ActivityIndicator, Text, View } from 'react-native';
-import { Screen, Header, Card, Avatar, Pr, Mut } from '../ui';
+import { Feather } from '@expo/vector-icons';
+import { Screen, Header, Card, Avatar, Pr, Mut, ListItem, Badge } from '../ui';
 import { C, F } from '../theme';
 import { api } from '../api';
 import { ringkasTanggal } from '../util';
 import { fdmy } from '../hrData';
+import DetailAbsen, { warnaStatus, namaStatus } from '../DetailAbsen';
 
 const STATUS_PENGAJUAN = { pending: 'Menunggu', approved: 'Disetujui', rejected: 'Ditolak', cancelled: 'Dibatalkan' };
-const WARNA_ABSEN = { HADIR: C.ok, TERLAMBAT: C.clay };
 
 // Tampilan baca-saja: atasan melihat data bawahan, tanpa tombol ubah/hapus.
 export default function TimDetailScreen({ route, navigation }) {
   const [d, setD] = useState(null);
   const [err, setErr] = useState(null);
+  const [det, setDet] = useState(null);
 
   useEffect(() => {
     api.timDetail(route.params.id).then(setD).catch((e) => setErr(e.message || 'Gagal memuat data karyawan.'));
@@ -44,10 +46,12 @@ export default function TimDetailScreen({ route, navigation }) {
 
       <Card>{rows.map(([l, v]) => <Pr key={l} l={l} v={v} />)}</Card>
 
-      <Card>
-        <Text style={{ fontFamily: F.sansB, fontSize: 14, color: C.ink, marginBottom: 6 }}>Absensi 14 hari terakhir</Text>
-        {d.absensi.length === 0 ? <Mut>{d.terbatas ? 'Data absensi belum tersedia dari server.' : 'Belum ada data absensi.'}</Mut> : d.absensi.map((a) => (
-          <Pr key={a.id} l={fdmy(a.date)} v={`${a.in || '--:--'} – ${a.out || '--:--'} · ${a.status}`} vc={WARNA_ABSEN[a.status] || C.mut} />
+      <Card style={{ paddingVertical: 2 }}>
+        <Text style={{ fontFamily: F.sansB, fontSize: 14, color: C.ink, marginVertical: 8 }}>Absensi terakhir (ketuk untuk detail & foto)</Text>
+        {d.absensi.length === 0 ? <Mut>{d.terbatas ? 'Data absensi belum tersedia dari server.' : 'Belum ada data absensi.'}</Mut> : d.absensi.map((a, i) => (
+          <ListItem key={a.id} last={i === d.absensi.length - 1} title={fdmy(a.date)} sub={`${a.in || '--:--'} – ${a.out || '--:--'}`}
+            right={<View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}><Badge label={namaStatus(a.status)} color={warnaStatus(a.status)} /><Feather name="chevron-right" size={18} color={C.mut} /></View>}
+            onPress={() => setDet(a)} />
         ))}
       </Card>
 
@@ -57,6 +61,8 @@ export default function TimDetailScreen({ route, navigation }) {
           <Pr key={x.id} l={x.jenisNama} v={`${ringkasTanggal(x)} · ${STATUS_PENGAJUAN[x.status] || x.status}`} />
         ))}
       </Card>
+
+      {det && <DetailAbsen x={det} onClose={() => setDet(null)} />}
     </Screen>
   );
 }

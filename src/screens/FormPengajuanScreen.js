@@ -10,7 +10,7 @@ import { useApp, tanpaKunci } from '../store';
 import { tgl, ymd, hhmm, hariKerja } from '../util';
 import { api } from '../api';
 
-const MAKS_MB = 10; // samakan dengan batas di backend (turunkan ke 4 jika memakai server Vercel)
+const MAKS_MB = 3; // samakan dengan batas di backend (turunkan ke 4 jika memakai server Vercel)
 
 const box = { flexDirection: 'row', alignItems: 'center', gap: 10, minHeight: 46, paddingHorizontal: 14, borderRadius: R.md, borderWidth: 1, borderColor: C.line, backgroundColor: C.white };
 
@@ -95,17 +95,19 @@ export default function FormPengajuanScreen({ route, navigation }) {
       ...x,
       lampiran: a.uri,
       lampiranNama: a.fileName || a.name || a.uri.split('/').pop(),
+      lampiranMime: a.mimeType || null,
+      lampiranB64: a.base64 || null,
       lampiranGambar: (a.mimeType || '').startsWith('image/') || a.type === 'image',
     }));
   }
   async function dariKamera() {
     const p = await tanpaKunci(() => ImagePicker.requestCameraPermissionsAsync());
     if (!p.granted) return Alert.alert('Izin kamera diperlukan', 'Aktifkan izin kamera untuk memotret lampiran.');
-    const r = await tanpaKunci(() => ImagePicker.launchCameraAsync({ quality: 0.6 }));
+    const r = await tanpaKunci(() => ImagePicker.launchCameraAsync({ quality: 0.4, base64: true }));
     if (!r.canceled) simpanLampiran(r.assets[0]);
   }
   async function dariGaleri() {
-    const r = await tanpaKunci(() => ImagePicker.launchImageLibraryAsync({ quality: 0.6 }));
+    const r = await tanpaKunci(() => ImagePicker.launchImageLibraryAsync({ quality: 0.4, base64: true }));
     if (!r.canceled) simpanLampiran(r.assets[0]);
   }
   async function dariFile() {
@@ -119,7 +121,7 @@ export default function FormPengajuanScreen({ route, navigation }) {
       { text: 'File', onPress: dariFile },
     ], { cancelable: true });
   }
-  const hapusLampiran = () => setF((x) => ({ ...x, lampiran: null, lampiranNama: null, lampiranGambar: false }));
+  const hapusLampiran = () => setF((x) => ({ ...x, lampiran: null, lampiranNama: null, lampiranMime: null, lampiranB64: null, lampiranGambar: false }));
 
   async function kirim() {
     const err = (m) => Alert.alert('Lengkapi data', m);
@@ -140,7 +142,7 @@ export default function FormPengajuanScreen({ route, navigation }) {
     if (has('klaim')) Object.assign(d, { kategori: f.kategori, jumlah: Number(f.jumlah) });
     if (has('rekan')) d.rekanId = f.rekanId;
     if (has('shiftTujuan')) d.shiftTujuan = f.shiftTujuan;
-    if (f.lampiran) d.lampiran = f.lampiran;
+    if (f.lampiran) Object.assign(d, { lampiran: f.lampiran, lampiranNama: f.lampiranNama, lampiranMime: f.lampiranMime, lampiranB64: f.lampiranB64 });
     setBusy(true);
     try {
       await submit({ jenisId: j.id, jenisNama: j.nama, hrOnly: !!j.hrOnly, data: d });

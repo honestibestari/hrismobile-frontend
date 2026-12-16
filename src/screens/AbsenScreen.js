@@ -51,12 +51,13 @@ export default function AbsenScreen({ route, navigation }) {
   async function kirim() {
     if (loc.s !== 'ok') return Alert.alert('Lokasi belum valid', MSG[loc.s][0]);
     let uri = foto;
+    let b64 = null;
     if (needSelfie) { // satu tombol: ambil foto lalu langsung absen
       const p = await tanpaKunci(() => ImagePicker.requestCameraPermissionsAsync());
       if (!p.granted) return Alert.alert('Izin kamera diperlukan', 'Aktifkan izin kamera untuk selfie.');
-      const r = await tanpaKunci(() => ImagePicker.launchCameraAsync({ cameraType: ImagePicker.CameraType.front, quality: 0.5 }));
+      const r = await tanpaKunci(() => ImagePicker.launchCameraAsync({ cameraType: ImagePicker.CameraType.front, quality: 0.4, base64: true }));
       if (r.canceled) return;
-      uri = r.assets[0].uri; setFoto(uri);
+      uri = r.assets[0].uri; b64 = r.assets[0].base64 || null; setFoto(uri);
     }
     setBusy(true);
     try {
@@ -68,6 +69,7 @@ export default function AbsenScreen({ route, navigation }) {
           is_mock: !!loc.c.mocked,
           jarak: loc.d,
           foto: uri,
+          fotoB64: b64
         }));
       } else {
         const masuk = data && data.today ? data.today.in : null; // jam masuk tadi, diambil sebelum absen pulang

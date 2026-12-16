@@ -7,6 +7,7 @@ import { Feather } from '@expo/vector-icons';
 import { LinearGradient } from 'expo-linear-gradient';
 import { C, F, R, tint, GRAD, SHADOW, SHADOW_BTN } from './theme';
 import { ringkasTanggal } from './util';
+import Lampiran from './Lampiran';
 
 /* ---------- Teks ---------- */
 export const Cap = ({ children, color = C.mut, style }) => (
@@ -333,6 +334,37 @@ export const Lbl = ({ children, style }) => (
   <Text style={[{ fontFamily: F.sansS, fontSize: 12.5, color: C.mut, marginBottom: 6 }, style]}>{children}</Text>
 );
 
+// Lampiran diambil saat diketuk, karena daftar pengajuan tidak memuat URL file
+function LampiranReq({ r }) {
+  const [list, setList] = useState(null);
+  const [busy, setBusy] = useState(false);
+  const [err, setErr] = useState(null);
+
+  async function toggle() {
+    if (list) return setList(null);
+    setBusy(true); setErr(null);
+    try {
+      const { api } = require('./api'); // dibuka saat dipakai, menghindari impor melingkar
+      const d = await api.requestDetail(r.id);
+      setList(d.data.lampiranList || []);
+    } catch (e) { setErr(e.message || 'Lampiran tidak dapat dimuat.'); }
+    finally { setBusy(false); }
+  }
+
+  return (
+    <View>
+      <Tap onPress={toggle} style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
+        <Feather name="paperclip" size={14} color={C.blue} />
+        <Text style={{ fontFamily: F.sansS, fontSize: 12.5, color: C.blue }}>
+          {busy ? 'Memuat…' : list ? 'Sembunyikan lampiran' : `Lihat lampiran (${r.jumlahLampiran})`}
+        </Text>
+      </Tap>
+      {err ? <Mut style={{ color: C.bad }}>{err}</Mut> : null}
+      {list ? <Lampiran items={list} requestId={r.id} /> : null}
+    </View>
+  );
+}
+
 // Kartu satu pengajuan: judul, status, bilah tahap, keterangan (reqCard di HTML)
 export function ReqCard({ r, onCancel }) {
   const aktif = r.steps.find((s) => s.status === 'pending');
@@ -351,6 +383,7 @@ export function ReqCard({ r, onCancel }) {
       </View>
       <Mut>{r.status === 'pending' && aktif ? `Menunggu ${aktif.level === 'HRD' ? 'HR' : aktif.level}` : r.status === 'approved' ? 'Disetujui oleh semua tingkat' : r.status === 'cancelled' ? 'Dibatalkan oleh Anda' : `Ditolak oleh ${(r.steps.find((s) => s.status === 'rejected') || {}).level || 'HR'}`}</Mut>
       {r.note ? <Mut style={{ color: C.bad }}>Catatan: {r.note}</Mut> : null}
+      {r.jumlahLampiran > 0 ? <LampiranReq r={r} /> : null}
       {r.status === 'pending' && onCancel ? <Btn variant="danger" title="Batalkan pengajuan" sm style={{ alignSelf: 'flex-start' }} onPress={onCancel} /> : null}
     </Card>
   );

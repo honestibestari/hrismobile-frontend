@@ -1,11 +1,14 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { View, Text, Alert } from 'react-native';
-import { Screen, Header, Card, Avatar, Btn, Pr, Bar, Empty, ListItem, SectionHead, Mut, useToast, initial } from '../ui';
+import { Feather } from '@expo/vector-icons';
+import { Screen, Header, Card, Avatar, Btn, Pr, Bar, Empty, ListItem, SectionHead, Mut, Badge, useToast, initial } from '../ui';
 import { C, F } from '../theme';
 import { useApp } from '../store';
+import { api } from '../api';
 import { sisaHari } from '../util';
 import { fdmy, cutiDipakai, validasiKaryawan, dataKaryawan, dokumenOf } from '../hrData';
 import { KaryawanForm } from '../FormKaryawan';
+import DetailAbsen, { warnaStatus, namaStatus } from '../DetailAbsen';
 
 const s = (v) => (v == null ? '' : String(v));
 
@@ -15,8 +18,16 @@ export default function HRKaryawanDetailScreen({ navigation, route }) {
   const [edit, setEdit] = useState(false);
   const [f, setF] = useState({});
   const [busy, setBusy] = useState(false);
+  const [abs, setAbs] = useState(null);
+  const [detAbs, setDetAbs] = useState(null);
+  const eid = route.params && route.params.id;
 
-  const e = hr && hr.employees.find((x) => x.id === (route.params && route.params.id));
+  useEffect(() => {
+    if (!eid) return;
+    api.timDetail(eid).then((d) => setAbs(d.absensi || [])).catch(() => setAbs([]));
+  }, [eid]);
+
+  const e = hr && hr.employees.find((x) => x.id === eid);
   if (!e || !master) {
     return (
       <Screen>
@@ -138,7 +149,6 @@ export default function HRKaryawanDetailScreen({ navigation, route }) {
             <Bar pct={total ? (sisa / total) * 100 : 0} />
           </Card>
 
-
           <SectionHead title="Slip gaji" />
           <Card style={{ paddingVertical: 2 }}>
             <ListItem last icon="file-text" title="Slip gaji"
@@ -146,11 +156,24 @@ export default function HRKaryawanDetailScreen({ navigation, route }) {
               onPress={() => navigation.navigate('HRDokumen', { jenis: 'slip', id: e.id })} />
           </Card>
 
+          <SectionHead title="Absensi terakhir" />
+          <Card style={{ paddingVertical: 2 }}>
+            {abs === null ? <View style={{ paddingVertical: 12 }}><Mut>Memuat absensi…</Mut></View>
+              : abs.length === 0 ? <View style={{ paddingVertical: 12 }}><Mut>Belum ada data absensi.</Mut></View>
+                : abs.slice(0, 14).map((a, i, arr) => (
+                  <ListItem key={a.id} last={i === arr.length - 1} title={fdmy(a.date)} sub={`${a.in || '--:--'} – ${a.out || '--:--'}`}
+                    right={<View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}><Badge label={namaStatus(a.status)} color={warnaStatus(a.status)} /><Feather name="chevron-right" size={18} color={C.mut} /></View>}
+                    onPress={() => setDetAbs(a)} />
+                ))}
+          </Card>
+
           {e.role === 'employee' && e.id !== (user && user.id) ? (
             <Btn variant="danger" title="Hapus karyawan" onPress={hapus} />
           ) : null}
         </>
       )}
+
+      {detAbs && <DetailAbsen x={detAbs} onClose={() => setDetAbs(null)} />}
     </Screen>
   );
 }

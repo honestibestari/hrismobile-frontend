@@ -6,6 +6,7 @@ import { useApp } from '../store';
 import { api } from '../api';
 import { ringkasTanggal } from '../util';
 import { menungguHR } from '../hrData';
+import Lampiran from '../Lampiran';
 
 export default function HRDetailScreen({ route, navigation }) {
   const { hr, decide } = useApp();
@@ -16,9 +17,7 @@ export default function HRDetailScreen({ route, navigation }) {
 
   // Riwayat dari server tidak memuat langkah persetujuan: ambil saat detail dibuka
   useEffect(() => {
-    if (base && !(base.steps || []).length) {
-      api.requestDetail(base.id).then(setDet).catch(() => {});
-    }
+    if (base) api.requestDetail(base.id).then(setDet).catch(() => {});
   }, [base && base.id]); // eslint-disable-line react-hooks/exhaustive-deps
 
   if (!base) return null;
@@ -60,12 +59,7 @@ export default function HRDetailScreen({ route, navigation }) {
       </Card>
       <Card>
         {rows.map(([l, v]) => <Pr key={l} l={l} v={v} />)}
-        {d.lampiran ? (
-          <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', paddingVertical: 7 }}>
-            <Text style={{ fontFamily: F.sans, fontSize: 13, color: C.mut }}>Lampiran</Text>
-            <Image source={{ uri: d.lampiran }} style={{ width: 64, height: 64, borderRadius: R.md }} />
-          </View>
-        ) : null}
+        <Lampiran items={det ? det.data.lampiranList : []} requestId={r.id} />
       </Card>
       <Card>
         <Text style={{ fontFamily: F.sansB, fontSize: 14, color: C.ink, marginBottom: 6 }}>Alur persetujuan</Text>
