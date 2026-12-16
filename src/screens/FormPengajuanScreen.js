@@ -160,10 +160,11 @@ export default function FormPengajuanScreen({ route, navigation }) {
     );
   }
 
-  const alur = (j.hrOnly ? ['HRD'] : master.approvalLevels).map((l) => ({
-    l: l === 'HRD' ? 'HR' : l,
-    nama: l === 'Atasan 1' ? user.atasan1 || '—' : l === 'Atasan 2' ? user.atasan2 || '—' : 'Tim HR',
-  }));
+  const perluAtasan = ['cuti', 'perdin', 'shift'].includes(j.id);
+  const atasan = perluAtasan
+    ? [user.atasan1, user.atasan2].filter(Boolean).map((nama, i) => ({ l: `Atasan ${i + 1}`, nama }))
+    : [];
+  const alur = [...atasan, { l: 'HR', nama: 'Tim HR' }];
 
   return (
     <Screen>
