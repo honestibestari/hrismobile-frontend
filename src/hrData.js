@@ -55,6 +55,9 @@ export function validasiKaryawan(f, maks, lain = []) {
   if (!tglValid(tt(f, 'kontrakSampai'))) return 'Tanggal kontrak harus berformat TTTT-BB-HH';
   const kq = Number(tt(f, 'kuotaCuti'));
   if (tt(f, 'kuotaCuti') === '' || !Number.isInteger(kq) || kq < 0 || kq > maks) return `Kuota cuti harus 0–${maks} hari`;
+  const a1 = tt(f, 'atasan1');
+  const a2 = tt(f, 'atasan2');
+  if (a1 && a2 && a1 === a2) return 'Atasan 1 dan Atasan 2 tidak boleh orang yang sama';
   if (lain.some((e) => e.nama.toLowerCase() === tt(f, 'nama').toLowerCase())) return 'Nama sudah dipakai';
   if (lain.some((e) => (e.email || '').toLowerCase() === tt(f, 'email').toLowerCase())) return 'Email sudah terdaftar';
   return null;

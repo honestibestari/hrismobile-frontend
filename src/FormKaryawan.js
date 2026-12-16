@@ -4,6 +4,9 @@ import * as Clipboard from 'expo-clipboard';
 import { Feather } from '@expo/vector-icons';
 import { Card, Field, Lbl, Mut, SectionHead, Tap } from './ui';
 import { C, F, R } from './theme';
+// pilih.js juga mengekspor komponen bernama Pilih; diberi alias agar tidak
+// bentrok dengan Pilih (pil) yang didefinisikan di berkas ini.
+import PilihOpsi from './pilih';
 
 // Salin teks ke clipboard + toast
 export async function salinTeks(teks, toast, pesan = 'Disalin') {
@@ -53,8 +56,16 @@ export function Pilih({ items, value, onChange }) {
 
 // Lima bagian seperti di HTML: Informasi pekerjaan, Kontak, Jadwal & atasan, Kontrak & cuti, Data pribadi lainnya.
 // passwordAwal (boleh string kosong) hanya dikirim saat menambah karyawan baru; undefined = baris password tidak tampil.
-export function KaryawanForm({ f, set, master, passwordAwal, onSalin }) {
+export function KaryawanForm({ f, set, master, passwordAwal, onSalin, atasanOpsi = [], selfId }) {
   const maks = master ? master.kuotaCuti.total : 12;
+  // Nilai yang disimpan adalah id karyawan. Diri sendiri dan orang yang sudah
+  // dipilih di kolom sebelah tidak ditawarkan, supaya tidak bisa dipilih ganda.
+  const opsiAtasan = (dipakaiLain) => [
+    ['', 'Tidak ada'],
+    ...atasanOpsi
+      .filter((a) => a.id !== selfId && a.id !== dipakaiLain)
+      .map((a) => [a.id, a.jabatan ? `${a.nama} — ${a.jabatan}` : a.nama]),
+  ];
   const shifts = [{ id: '', nama: 'Ikuti jadwal perusahaan' }, ...((master && master.shifts) || []).map((s) => ({ id: s.id, nama: `${s.nama} (${s.mulai}–${s.selesai})` }))];
   return (
     <>
@@ -83,8 +94,10 @@ export function KaryawanForm({ f, set, master, passwordAwal, onSalin }) {
           <Lbl>Pola shift</Lbl>
           <Pilih items={shifts} value={f.shiftId || ''} onChange={set('shiftId')} />
         </View>
-        <Field label="Atasan 1" value={f.atasan1} onChangeText={set('atasan1')} />
-        <Field label="Atasan 2" value={f.atasan2} onChangeText={set('atasan2')} />
+        <PilihOpsi label="Atasan 1" value={f.atasan1 || ''} onChange={set('atasan1')}
+          options={opsiAtasan(f.atasan2)} placeholder="Tidak ada" />
+        <PilihOpsi label="Atasan 2" value={f.atasan2 || ''} onChange={set('atasan2')}
+          options={opsiAtasan(f.atasan1)} placeholder="Tidak ada" />
       </Card>
 
       <SectionHead title="Kontrak & cuti" />

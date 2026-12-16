@@ -84,6 +84,9 @@ export default function FormPengajuanScreen({ route, navigation }) {
   const hari = has('rentang') ? hariKerja(f.mulai, f.selesai, master.hariLibur) : 1;
   const [rekan, setRekan] = useState([]);
   useEffect(() => { if (j && j.fields.includes('rekan')) api.colleagues().then(setRekan).catch(() => {}); }, [j && j.id]); // eslint-disable-line react-hooks/exhaustive-deps
+  // Alur persetujuan sebenarnya menurut server; null selama belum termuat atau bila gagal.
+  const [alurServer, setAlurServer] = useState(null);
+  useEffect(() => { api.alurPersetujuan().then(setAlurServer).catch(() => {}); }, []);
 
   // --- Lampiran: kamera, galeri, atau file apa saja ---
   function simpanLampiran(a) {
@@ -145,8 +148,12 @@ export default function FormPengajuanScreen({ route, navigation }) {
     if (f.lampiran) Object.assign(d, { lampiran: f.lampiran, lampiranNama: f.lampiranNama, lampiranMime: f.lampiranMime, lampiranB64: f.lampiranB64 });
     setBusy(true);
     try {
-      await submit({ jenisId: j.id, jenisNama: j.nama, hrOnly: !!j.hrOnly, data: d });
-      Alert.alert('Terkirim', `Pengajuan terkirim, menunggu ${j.hrOnly ? 'HR' : master.approvalLevels[0]}.`);
+      const r = await submit({ jenisId: j.id, jenisNama: j.nama, hrOnly: !!j.hrOnly, data: d });
+      // Tahap yang benar-benar menunggu, bukan tebakan dari konfigurasi jenis.
+      const steps = (r && r.steps) || [];
+      const tahap = steps.find((x) => x.status === 'pending') || steps[0];
+      const menunggu = tahap ? (tahap.level === 'HRD' ? 'HR' : (tahap.by || tahap.level)) : 'HR';
+      Alert.alert('Terkirim', `Pengajuan terkirim, menunggu ${menunggu}.`);
       navigation.navigate('Tabs', { screen: 'Riwayat', params: { seg: 'req' } });
     } catch (e) { Alert.alert('Gagal mengirim', e.message || 'Pengajuan tidak dapat dikirim. Coba lagi.'); } finally { setBusy(false); }
   }
@@ -160,11 +167,16 @@ export default function FormPengajuanScreen({ route, navigation }) {
     );
   }
 
-  const perluAtasan = ['cuti', 'perdin', 'shift'].includes(j.id);
+  // Cadangan selama alur dari server belum termuat atau gagal diambil.
+  const perluAtasan = ['cuti', 'perdin', 'shift', 'tukar'].includes(j.id);
   const atasan = perluAtasan
     ? [user.atasan1, user.atasan2].filter(Boolean).map((nama, i) => ({ l: `Atasan ${i + 1}`, nama }))
     : [];
-  const alur = [...atasan, { l: 'HR', nama: 'Tim HR' }];
+  // Tukar shift kini lewat atasan saja; HR hanya bila karyawan tidak punya atasan.
+  const perkiraan = j.id === 'tukar' && atasan.length
+    ? atasan
+    : [...atasan, { l: 'HR', nama: 'Tim HR' }];
+  const alur = (alurServer && alurServer[j.id]) || perkiraan;
 
   return (
     <Screen>

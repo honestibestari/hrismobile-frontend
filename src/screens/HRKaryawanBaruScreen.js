@@ -1,9 +1,10 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { Screen, Header, Mut, Btn, useToast } from '../ui';
 import { useApp } from '../store';
 import { ymd } from '../util';
 import { validasiKaryawan, dataKaryawan } from '../hrData';
 import { KaryawanForm } from '../FormKaryawan';
+import { api } from '../api';
 import KredensialModal from '../KredensialModal';
 
 export default function HRKaryawanBaruScreen({ navigation }) {
@@ -19,6 +20,8 @@ export default function HRKaryawanBaruScreen({ navigation }) {
     alamat: '', rekening: '', kontakDarurat: '',
   });
   const set = (k) => (v) => setF((x) => ({ ...x, [k]: v }));
+  const [atasanOpsi, setAtasanOpsi] = useState([]);
+  useEffect(() => { api.pilihanAtasan().then(setAtasanOpsi).catch(() => setAtasanOpsi([])); }, []);
 
   async function simpan() {
     const err = validasiKaryawan(f, maks, hr ? hr.employees : []);
@@ -46,7 +49,7 @@ export default function HRKaryawanBaruScreen({ navigation }) {
     <Screen>
       <Header title="Karyawan baru" onBack={() => navigation.goBack()} />
       <Mut>Tanda * wajib diisi. Password sementara dibuat otomatis dan ditampilkan setelah karyawan disimpan.</Mut>
-      <KaryawanForm f={f} set={set} master={master} />
+      <KaryawanForm f={f} set={set} master={master} atasanOpsi={atasanOpsi} />
       <Btn title={busy ? 'Menyimpan…' : 'Simpan karyawan'} onPress={simpan} disabled={busy} />
       <KredensialModal
         data={kred}

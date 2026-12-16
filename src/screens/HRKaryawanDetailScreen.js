@@ -20,7 +20,10 @@ export default function HRKaryawanDetailScreen({ navigation, route }) {
   const [busy, setBusy] = useState(false);
   const [abs, setAbs] = useState(null);
   const [detAbs, setDetAbs] = useState(null);
+  const [atasanOpsi, setAtasanOpsi] = useState([]);
   const eid = route.params && route.params.id;
+
+  useEffect(() => { api.pilihanAtasan().then(setAtasanOpsi).catch(() => setAtasanOpsi([])); }, []);
 
   useEffect(() => {
     if (!eid) return;
@@ -47,7 +50,7 @@ export default function HRKaryawanDetailScreen({ navigation, route }) {
   const mulaiEdit = () => {
     setF({
       nama: e.nama, jabatan: s(e.jabatan), departemen: s(e.departemen), email: s(e.email), telepon: s(e.telepon),
-      shiftId: s(e.shiftId), atasan1: s(e.atasan1), atasan2: s(e.atasan2),
+      shiftId: s(e.shiftId), atasan1: s(e.atasan1Id), atasan2: s(e.atasan2Id),
       kontrakSampai: s(e.kontrakSampai), kuotaCuti: String(total),
       alamat: s(e.alamat), rekening: s(e.rekening), kontakDarurat: s(e.kontakDarurat),
     });
@@ -102,7 +105,7 @@ export default function HRKaryawanDetailScreen({ navigation, route }) {
 
       {edit ? (
         <>
-          <KaryawanForm f={f} set={set} master={master} />
+          <KaryawanForm f={f} set={set} master={master} atasanOpsi={atasanOpsi} selfId={e.id} />
           <View style={{ flexDirection: 'row', gap: 12 }}>
             <Btn variant="outline" title="Batal" style={{ flex: 1 }} onPress={() => setEdit(false)} disabled={busy} />
             <Btn title="Simpan" style={{ flex: 1 }} onPress={simpan} disabled={busy} />

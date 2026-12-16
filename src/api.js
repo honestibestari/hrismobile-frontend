@@ -142,6 +142,8 @@ const mapEmp = (e) => ({
   jabatan: e.position, departemen: e.department, email: e.email, telepon: e.phone,
   shiftId: e.shift_id || '',
   atasan1: e.supervisor_1 ? e.supervisor_1.name : '', atasan2: e.supervisor_2 ? e.supervisor_2.name : '',
+  // Id dipakai form HR (nilai yang dikirim backend), nama di atas dipakai tampilan.
+  atasan1Id: e.supervisor_1 ? e.supervisor_1.id : '', atasan2Id: e.supervisor_2 ? e.supervisor_2.id : '',
   kontrakSampai: e.contract_end_date, kuotaCuti: e.annual_quota,
   alamat: e.address || '', rekening: e.bank_account || '', kontakDarurat: e.emergency_contact || '',
   dokumen: (e.documents || []).map(mapDok),
@@ -602,6 +604,33 @@ const real = {
   },
 
   /* ---------- HR / atasan ---------- */
+  // Alur persetujuan sebenarnya menurut server, per jenis pengajuan frontend.
+  // Dipakai pratinjau di form pengajuan supaya tidak lagi menebak dari profil.
+  async alurPersetujuan() {
+    const r = await request('/request-types');
+    const out = {};
+    for (const t of r.data || []) {
+      const jenisId = CODE_TO_TYPE[t.code];
+      if (!jenisId) continue;
+      let n = 0;
+      out[jenisId] = (t.approval_flow || []).map((s) => (
+        s.type === 'hr'
+          ? { l: 'HR', nama: 'Tim HR' }
+          : { l: `Atasan ${++n}`, nama: (s.approver && s.approver.name) || 'Atasan' }
+      ));
+    }
+    return out;
+  },
+
+  // Daftar karyawan aktif untuk pilihan Atasan 1/2 di form HR.
+  async pilihanAtasan() {
+    const r = await request('/employees');
+    return (r.data || [])
+      .filter((e) => e.is_active !== false)
+      .map((e) => ({ id: e.id, nama: e.name, kode: e.code, jabatan: e.position }))
+      .sort((a, b) => String(a.nama || '').localeCompare(String(b.nama || '')));
+  },
+
   async hrData() {
     const hariIni = ymd(new Date());
     const [p, d, c, empR] = await Promise.all([
