@@ -104,16 +104,20 @@ function mapRequest(r, me) {
   const steps = (r.steps || []).map(mapStep);
   const ditolak = steps.find((s) => s.status === 'rejected');
   const lampiran = r.attachments && r.attachments[0] ? r.attachments[0].name : undefined;
-  const lampiranList = (r.attachments || []).map((a) => ({
-    id: a.id, name: a.name, mime: a.mime, size: a.size, url: a.url || null,
-  }));
+  const balasan = r.reply_attachment
+    ? [{ id: r.reply_attachment.id, name: `Surat balasan HR: ${r.reply_attachment.name}`, mime: r.reply_attachment.mime, size: r.reply_attachment.size, url: r.reply_attachment.url || null }]
+    : [];
+  const lampiranList = [
+    ...(r.attachments || []).map((a) => ({ id: a.id, name: a.name, mime: a.mime, size: a.size, url: a.url || null })),
+    ...balasan,
+  ];
   return {
     id: r.id,
     userId: (r.employee && r.employee.id) || r.employee_id || (me && me.id),
     nama: (r.employee && r.employee.name) || (me && me.nama),
     jenisId: CODE_TO_TYPE[r.type] || r.type,
     jenisNama: r.type_name || r.type,
-    jumlahLampiran: r.attachment_count != null ? r.attachment_count : (r.attachments || []).length,
+    jumlahLampiran: r.attachment_count != null ? r.attachment_count : (r.attachments || []).length + balasan.length,
     hrOnly: (r.steps || []).length ? r.steps.every((s) => s.type === 'hr') : false,
     data: {
       ...(r.details || {}),
@@ -711,22 +715,33 @@ const real = {
     };
   },
 
-  async decide(id, approve, note) {
+  // replyFileId (opsional): file_id surat balasan HR, wajib untuk Surat Keterangan Kerja
+  async decide(id, approve, note, replyFileId) {
     const r = await request(`/requests/${id}/${approve ? 'approve' : 'reject'}`, {
-      method: 'POST', body: { note: note ? String(note).trim() : undefined },
+      method: 'POST',
+      body: {
+        note: note ? String(note).trim() : undefined,
+        ...(replyFileId ? { reply_attachment_id: replyFileId } : {}),
+      },
     });
     return r.data;
   },
+
+  // Unggah surat balasan HR; mengembalikan file_id. f = asset dari DocumentPicker
+  unggahBalasan: (f) => unggahBerkas({ uri: f.uri, mime: f.mimeType, nama: f.name }),
 
   async requestDetail(id) {
     const r = await request(`/requests/${id}`);
     return mapRequest(r.data);
   },
 
-  // URL bertanda tangan hanya berlaku 5 menit, jadi diambil baru saat lampiran dibuka
+  // URL bertanda tangan hanya berlaku 5 menit, jadi diambil baru saat lampiran dibuka.
+  // Mencakup lampiran karyawan dan surat balasan HR.
   async urlLampiran(requestId, fileId) {
     const r = await request(`/requests/${requestId}`);
-    const f = ((r.data && r.data.attachments) || []).find((x) => x.id === fileId);
+    const d = r.data || {};
+    const semua = [...(d.attachments || []), ...(d.reply_attachment ? [d.reply_attachment] : [])];
+    const f = semua.find((x) => x.id === fileId);
     if (!f || !f.url) throw new Error('Lampiran tidak tersedia.');
     return f.url;
   },
