@@ -366,11 +366,11 @@ function LampiranReq({ r }) {
 }
 
 // Kartu satu pengajuan: judul, status, bilah tahap, keterangan (reqCard di HTML)
-export function ReqCard({ r, onCancel }) {
+export function ReqCard({ r, onCancel, onOpen }) {
   const aktif = r.steps.find((s) => s.status === 'pending');
   const tgl = ringkasTanggal(r);
   return (
-    <Card style={{ gap: 12 }}>
+    <Card onPress={onOpen} style={{ gap: 12 }}>
       <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12 }}>
         <View style={{ flex: 1 }}>
           <Text style={{ fontFamily: F.sansB, fontSize: 14, color: C.ink }}>{r.jenisNama}</Text>

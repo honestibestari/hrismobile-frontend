@@ -488,7 +488,7 @@ const real = {
       .sort((a, b) => String(b.date).localeCompare(String(a.date)));
 
     const items = reqR.data || [];
-    const pending = items.filter((r) => r.status === 'pending').slice(0, 10);
+    const pending = items.filter((r) => r.status === 'pending' || r.status === 'rejected').slice(0, 20);
     const detail = {};
     await Promise.all(pending.map((r) =>
       request(`/requests/${r.id}`).then((x) => { detail[r.id] = x.data; }).catch(() => {})
@@ -727,8 +727,32 @@ const real = {
     return r.data;
   },
 
+  // Batalkan pengajuan milik sendiri (hanya saat masih menunggu)
+  async cancelRequest(id) {
+    const r = await request(`/requests/${id}/cancel`, { method: 'POST' });
+    return r.data;
+  },
+  cancel(id) { return real.cancelRequest(id); },
+
   // Unggah surat balasan HR; mengembalikan file_id. f = asset dari DocumentPicker
-  unggahBalasan: (f) => unggahBerkas({ uri: f.uri, mime: f.mimeType, nama: f.name }),
+  async unggahBalasan(f) {
+    const nama = f.name || 'surat.pdf';
+    const mime = f.mimeType || mimeDari(nama);
+    let b64;
+    try {
+      b64 = await bacaBase64(f.uri);
+    } catch (e) {
+      // Cadangan: ambil isi file lewat fetch lalu ubah ke base64
+      const blob = await (await fetch(f.uri)).blob();
+      b64 = await new Promise((ok, gagal) => {
+        const rd = new FileReader();
+        rd.onloadend = () => ok(String(rd.result).split(',')[1]);
+        rd.onerror = gagal;
+        rd.readAsDataURL(blob);
+      });
+    }
+    return unggahBerkas({ base64: b64, mime, nama });
+  },
 
   async requestDetail(id) {
     const r = await request(`/requests/${id}`);

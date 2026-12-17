@@ -46,7 +46,10 @@ export default function HRDetailScreen({ route, navigation }) {
   const perluBalasan = giliran && r.jenisId === 'skk' && !!aktif && aktif.level === 'HRD';
 
   async function pilihBalasan() {
-    const res = await tanpaKunci(() => DocumentPicker.getDocumentAsync({ type: ['application/pdf', 'image/*'], copyToCacheDirectory: true }));
+    const res = await tanpaKunci(() => DocumentPicker.getDocumentAsync({
+      type: ['application/pdf', 'image/*'],
+      copyToCacheDirectory: true,
+    }));
     if (res.canceled) return;
     const a = res.assets[0];
     if (a.size && a.size > 3 * 1024 * 1024) return Alert.alert('File terlalu besar', 'Ukuran file maksimal 3 MB.');
@@ -100,7 +103,7 @@ export default function HRDetailScreen({ route, navigation }) {
           {perluBalasan ? (
             <Card style={{ gap: 10 }}>
               <Text style={{ fontFamily: F.sansB, fontSize: 14, color: C.ink }}>Surat balasan (wajib)</Text>
-              <Mut>Unggah surat keterangan kerja (PDF atau foto) untuk dikirim ke karyawan.</Mut>
+              <Mut>Unggah surat keterangan kerja (PDF atau foto).</Mut>
               <Btn variant="outline" sm style={{ alignSelf: 'flex-start' }} title={balasan ? 'Ganti file' : 'Pilih file'} onPress={pilihBalasan} />
               {balasan ? (
                 <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>

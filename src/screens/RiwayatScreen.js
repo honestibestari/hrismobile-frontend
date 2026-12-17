@@ -6,6 +6,7 @@ import { C, F } from '../theme';
 import { useApp } from '../store';
 import { durasi, hari } from '../util';
 import DetailAbsen from '../DetailAbsen';
+import DetailPengajuan from '../DetailPengajuan';
 
 const BLN = ['Jan', 'Feb', 'Mar', 'Apr', 'Mei', 'Jun', 'Jul', 'Agu', 'Sep', 'Okt', 'Nov', 'Des'];
 const label = (s) => { const d = new Date(s + 'T00:00:00'); return `${hari(s)}, ${d.getDate()} ${BLN[d.getMonth()]}`; };
@@ -17,6 +18,7 @@ export default function RiwayatScreen({ route }) {
   const [seg, setSeg] = useState(route?.params?.seg || 'absen');
   useEffect(() => { if (route?.params?.seg) setSeg(route.params.seg); }, [route?.params?.seg]);
   const [det, setDet] = useState(null);
+  const [detReq, setDetReq] = useState(null);
   if (!data) return null;
   const h = data.history;
   const lembur = h.reduce((s, x) => s + (x.lembur || 0), 0);
@@ -50,11 +52,13 @@ export default function RiwayatScreen({ route }) {
         <>
           {data.requests.length === 0 && <Empty icon="file-text" title="Belum ada pengajuan" sub="Pengajuan yang Anda buat akan tampil di sini." />}
           {data.requests.map((r) => (
-            <ReqCard key={r.id} r={r} onCancel={() => Alert.alert('Batalkan pengajuan?', r.jenisNama, [{ text: 'Tidak' }, { text: 'Batalkan', style: 'destructive', onPress: () => cancel(r.id).catch((e) => Alert.alert('Gagal', e.message)) }])} />
+            <ReqCard key={r.id} r={r} onOpen={() => setDetReq(r)}
+              onCancel={() => Alert.alert('Batalkan pengajuan?', r.jenisNama, [{ text: 'Tidak' }, { text: 'Batalkan', style: 'destructive', onPress: () => cancel(r.id).catch((e) => Alert.alert('Gagal', e.message)) }])} />
           ))}
         </>
       )}
       {det && <DetailAbsen x={det} onClose={() => setDet(null)} />}
+      {detReq && <DetailPengajuan r={detReq} onClose={() => setDetReq(null)} />}
     </Screen>
   );
 }

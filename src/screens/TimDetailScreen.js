@@ -7,14 +7,17 @@ import { api } from '../api';
 import { ringkasTanggal } from '../util';
 import { fdmy } from '../hrData';
 import DetailAbsen, { warnaStatus, namaStatus } from '../DetailAbsen';
+import DetailPengajuan from '../DetailPengajuan';
 
 const STATUS_PENGAJUAN = { pending: 'Menunggu', approved: 'Disetujui', rejected: 'Ditolak', cancelled: 'Dibatalkan' };
+const warnaPengajuan = (s) => (s === 'approved' ? C.ok : s === 'rejected' ? C.bad : s === 'cancelled' ? C.mut : C.clay);
 
 // Tampilan baca-saja: atasan melihat data bawahan, tanpa tombol ubah/hapus.
 export default function TimDetailScreen({ route, navigation }) {
   const [d, setD] = useState(null);
   const [err, setErr] = useState(null);
   const [det, setDet] = useState(null);
+  const [detReq, setDetReq] = useState(null);
 
   useEffect(() => {
     api.timDetail(route.params.id).then(setD).catch((e) => setErr(e.message || 'Gagal memuat data karyawan.'));
@@ -55,14 +58,17 @@ export default function TimDetailScreen({ route, navigation }) {
         ))}
       </Card>
 
-      <Card>
-        <Text style={{ fontFamily: F.sansB, fontSize: 14, color: C.ink, marginBottom: 6 }}>Pengajuan terakhir</Text>
-        {d.pengajuan.length === 0 ? <Mut>Belum ada pengajuan.</Mut> : d.pengajuan.map((x) => (
-          <Pr key={x.id} l={x.jenisNama} v={`${ringkasTanggal(x)} · ${STATUS_PENGAJUAN[x.status] || x.status}`} />
+      <Card style={{ paddingVertical: 2 }}>
+        <Text style={{ fontFamily: F.sansB, fontSize: 14, color: C.ink, marginVertical: 8 }}>Pengajuan terakhir (ketuk untuk detail)</Text>
+        {d.pengajuan.length === 0 ? <Mut>Belum ada pengajuan.</Mut> : d.pengajuan.map((x, i) => (
+          <ListItem key={x.id} last={i === d.pengajuan.length - 1} title={x.jenisNama} sub={ringkasTanggal(x)}
+            right={<View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}><Badge label={STATUS_PENGAJUAN[x.status] || x.status} color={warnaPengajuan(x.status)} /><Feather name="chevron-right" size={18} color={C.mut} /></View>}
+            onPress={() => setDetReq(x)} />
         ))}
       </Card>
 
       {det && <DetailAbsen x={det} onClose={() => setDet(null)} />}
+      {detReq && <DetailPengajuan r={detReq} onClose={() => setDetReq(null)} />}
     </Screen>
   );
 }
